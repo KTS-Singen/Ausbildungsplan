@@ -75,6 +75,20 @@ ol.st-lz{margin:0;padding:0;list-style:none;counter-reset:lz}ol.st-lz li{counter
 .st-extern ol.st-lz li::before{background:var(--lila-hell);color:var(--lila)}.st-training ol.st-lz li::before{background:var(--gelb-hell);color:var(--gelb)}
 .st-fuss{margin-top:auto;padding-top:12px}.st-fuss>*:first-child{border-top:1px solid var(--rand);padding-top:10px;margin-top:4px}
 .st-mein{font-size:14px;margin-bottom:8px;color:var(--gruen)}.st-bbp{font-size:12px}.st-bbp-k{display:block;color:var(--grau);font-weight:700;margin-bottom:4px}.st-tag{display:inline-block;padding:2px 8px;margin:0 4px 4px 0;border:1px solid var(--rand);border-radius:6px;color:var(--grau);background:#fff}
+.ck-boxen{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px;margin-top:20px;align-items:start}
+.ck-box{padding:0;overflow:hidden;border-top:5px solid var(--akzent)}.ck-b-best{border-top-color:var(--rot)}.ck-b-neu{border-top-color:var(--lila)}
+.ck-bkopf{display:flex;justify-content:space-between;align-items:center;padding:14px 18px 10px;border-bottom:1px solid var(--rand)}.ck-bkopf h3{margin:0;font-size:17px}
+.ck-zahl{min-width:28px;text-align:center;padding:2px 9px;border-radius:12px;background:var(--grau-hell);font-weight:800;font-size:14px}.ck-zahl.warn{background:var(--rot);color:#fff}
+.ck-gruppe{padding:10px 18px 4px;border-bottom:1px solid var(--grau-hell)}.ck-gruppe:last-child{border-bottom:0}.ck-gtitel{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--grau);margin-bottom:2px;display:flex;align-items:center;gap:7px}
+.ck-punkt{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--akzent)}.ck-punkt.extern{background:var(--lila)}.ck-punkt.training{background:var(--gelb)}
+.ck-zeile{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:9px 18px;border-bottom:1px solid var(--grau-hell);font-size:15px}.ck-zeile:last-child{border-bottom:0}.ck-gruppe .ck-zeile{padding:7px 0;border:0}
+.ck-haupt{min-width:0;flex:1}.ck-haupt a{font-weight:700;text-decoration:none;color:var(--text)}.ck-haupt a:hover{text-decoration:underline}.ck-unter{font-size:13px;color:var(--grau);margin-top:1px}
+.ck-neben{text-align:right;font-size:13px;white-space:nowrap}.ck-neben span{color:var(--grau)}.ck-neben .pille{margin:0 0 4px;color:inherit}.ck-btn{padding:4px 12px;font-size:13px}
+.ck-mini{height:5px;background:var(--grau-hell);border-radius:9px;margin-top:6px;overflow:hidden}.ck-mini div{height:100%;background:var(--akzent);border-radius:9px}
+.ck-zeit{justify-content:flex-start;align-items:flex-start}.ck-datum{width:44px;flex-shrink:0;font-size:14px;color:var(--grau);padding-top:1px}
+.ck-art{display:inline-block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;padding:1px 7px;border-radius:6px;margin-bottom:3px;background:var(--lila-hell);color:var(--lila)}.ck-art.ok{background:var(--gruen-hell);color:var(--gruen)}.ck-art.team{background:var(--gelb-hell);color:var(--gelb)}.ck-art.plan{background:var(--akzent-hell);color:var(--akzent)}
+.ck-leer{padding:14px 18px;margin:0;color:var(--grau);font-size:14px}.ck-leer.ok{color:var(--gruen);font-weight:700}
+.ck-k{border-top:5px solid var(--grau-hell)}.ck-k.ck-warn{border-left:1px solid var(--rand);border-top-color:var(--rot)}.ck-k.ck-warn .ck-z{color:var(--rot)}.ck-t{font-size:14px}
 .nav-neu{display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;background:var(--rot,#b3261e);color:#fff;font-size:10px;font-weight:800;text-transform:uppercase;vertical-align:2px}
 .pille.neu{background:var(--rot,#b3261e);color:#fff}.ist-neu{box-shadow:0 0 0 2px #f2c1bd}.zeile-neu td{background:#fff4f3}
 .team-k{background:linear-gradient(135deg,#f4eef3,#ecebf7);border-color:#ddd5e6}
@@ -606,7 +620,9 @@ V.cockpit = () => {
   const kachel = (zahl, text, extra, art) => `<div class="karte ck-k ${art||""}"><div class="ck-z">${zahl}</div><div class="ck-t">${text}</div>${extra ? `<div class="klein">${extra}</div>` : ""}</div>`;
   const tz = katalog.teamziel && katalog.teamziel.aktiv ? `<div class="karte team-k" id="ckTz"><span class="pille extern">Bildungsreise · Teamziel ${fd(katalog.teamziel.von)} – ${fd(katalog.teamziel.bis)}</span><div id="ckTzStand" class="klein" style="margin-top:8px">lade Stand …</div><p style="margin:10px 0 0"><a href="#reise">Zur Bildungsreise</a></p></div>` : `<div class="karte team-k"><b>Bildungsreise</b> <span class="klein">Kein Teamziel aktiv.</span> <a href="#reise">Einrichten</a></div>`;
   // laufende Stationen, gebündelt
-  const laeuft = {}; for(const x of L) if(x.jetzt && !x.abw){ const s = station(x.jetzt.stationId); const k = s ? s.titel : "Station"; (laeuft[k] = laeuft[k] || []).push(`${esc(x.p.name||x.p.owner)} <span class="klein">bis ${fd(x.jetzt.bis)}</span>`); }
+  const laeuft = {}; for(const x of L) if(x.jetzt && !x.abw){ const s = station(x.jetzt.stationId) || {titel:"Station", typ:"intern"}; (laeuft[s.titel] = laeuft[s.titel] || {s, l:[]}).l.push(x); }
+  const tageZw = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+  const AET = {"Hinweis":"info", "Lerninhalt":"info", "Station":"info", "Teamziel":"team", "Stand erfasst":"ok", "Plan geändert":"plan"};
   const offenListe = L.flatMap(x => x.zuBest.map(e => ({x, e}))).sort((a, b) => (a.e.bis||"").localeCompare(b.e.bis||""));
   // letzte Änderungen (30 Tage), nur Inhalte und Pläne, kein Lese-Tracking
   const grenze = new Date(Date.now() - 30 * 864e5).toISOString(), ae = [];
@@ -637,10 +653,17 @@ V.cockpit = () => {
     <td style="min-width:110px">${x.lzGes ? `${x.lzOk} von ${x.lzGes}${balken(x.lzOk / x.lzGes)}` : "–"}</td>
     <td>${x.m ? `<span class="pille ${AMP[x.m.ampel]}">${AMPT[x.m.ampel]}</span>` : '<span class="klein">Zeit fehlt</span>'}</td>
     <td><div class="aktionen"><button class="zweit" data-startstand="${esc(x.p.id)}">Stand erfassen</button><a class="knopf-link" href="#plan" data-wahl="${esc(x.p.id)}">Plan</a></div></td></tr>`; }).join("")}</tbody></table>` : leer("Noch keine Auszubildenden angelegt.", "Unter „Auszubildende“ anlegen.")}
-  <div class="raster" style="margin-top:18px">
-    <div class="karte"><h3>Läuft gerade</h3>${Object.keys(laeuft).length ? Object.entries(laeuft).map(([k, v]) => `<p style="margin:6px 0"><b>${esc(k)}</b>: ${v.join(", ")}</p>`).join("") : '<p class="klein">Gerade läuft kein Einsatz.</p>'}</div>
-    <div class="karte"><h3>Zu bestätigen</h3>${offenListe.length ? offenListe.slice(0, 12).map(({x, e}) => `<p style="margin:6px 0">${esc(x.p.name||x.p.owner)}: <b>${esc((station(e.stationId)||{}).titel||"Station")}</b> <span class="klein">endete ${fd(e.bis)}</span> <button class="zweit" data-startstand="${esc(x.p.id)}">Stand erfassen</button></p>`).join("") + (offenListe.length > 12 ? `<p class="klein">und ${offenListe.length - 12} weitere</p>` : "") : '<p class="klein">Alles bestätigt.</p>'}</div>
-    <div class="karte"><h3>Neu in den letzten 30 Tagen</h3>${ae.length ? ae.slice(0, 12).map(a => `<p style="margin:6px 0"><span class="klein">${new Date(a[0]).toLocaleDateString("de-DE")}</span> · ${esc(a[1])}: ${a[4] ? `<a href="#plan" data-wahl="${esc(a[4])}">${esc(a[2])}</a>` : `<a href="${a[3]}">${esc(a[2])}</a>`}</p>`).join("") : '<p class="klein">Keine Änderungen.</p>'}</div>
+  <div class="ck-boxen">
+    <div class="karte ck-box ck-b-lauf"><div class="ck-bkopf"><h3>Läuft gerade</h3><span class="ck-zahl">${Object.values(laeuft).reduce((a, g) => a + g.l.length, 0)}</span></div>
+      ${Object.keys(laeuft).length ? Object.values(laeuft).map(g => `<div class="ck-gruppe"><div class="ck-gtitel"><i class="ck-punkt ${esc(g.s.typ)}"></i>${esc(g.s.titel)}</div>
+        ${g.l.map(x => { const e = x.jetzt, ges = Math.max(1, tageZw(e.von, e.bis)), um = Math.min(1, Math.max(0, tageZw(e.von, heute) / ges)), rest = tageZw(heute, e.bis);
+          return `<div class="ck-zeile"><div class="ck-haupt"><a href="#plan" data-wahl="${esc(x.p.id)}">${esc(x.p.name||x.p.owner)}</a><div class="ck-mini"><div style="width:${Math.round(um * 100)}%"></div></div></div><div class="ck-neben">${rest <= 0 ? "endet heute" : `noch ${rest} ${rest === 1 ? "Tag" : "Tage"}`}<br><span>bis ${fd(e.bis)}</span></div></div>`; }).join("")}</div>`).join("") : '<p class="ck-leer">Gerade läuft kein Einsatz.</p>'}</div>
+    <div class="karte ck-box ck-b-best"><div class="ck-bkopf"><h3>Zu bestätigen</h3><span class="ck-zahl ${offenListe.length ? "warn" : ""}">${offenListe.length}</span></div>
+      ${offenListe.length ? offenListe.slice(0, 10).map(({x, e}) => { const t = tageZw(e.bis, heute);
+        return `<div class="ck-zeile"><div class="ck-haupt"><b>${esc((station(e.stationId)||{}).titel||"Station")}</b><div class="ck-unter">${esc(x.p.name||x.p.owner)} · endete ${fd(e.bis)}</div></div><div class="ck-neben"><span class="pille ${t > 14 ? "rotp" : "gelbp"}">vor ${t} ${t === 1 ? "Tag" : "Tagen"}</span><br><button class="zweit ck-btn" data-startstand="${esc(x.p.id)}">Erfassen</button></div></div>`; }).join("") + (offenListe.length > 10 ? `<p class="ck-leer">und ${offenListe.length - 10} weitere</p>` : "") : '<p class="ck-leer ok">Alles bestätigt.</p>'}</div>
+    <div class="karte ck-box ck-b-neu"><div class="ck-bkopf"><h3>Neu in den letzten 30 Tagen</h3><span class="ck-zahl">${ae.length}</span></div>
+      ${ae.length ? ae.slice(0, 12).map(a => { const d = new Date(a[0]);
+        return `<div class="ck-zeile ck-zeit"><div class="ck-datum"><b>${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.</b></div><div class="ck-haupt"><span class="ck-art ${AET[a[1]]||"info"}">${esc(a[1])}</span><div>${a[4] ? `<a href="#plan" data-wahl="${esc(a[4])}">${esc(a[2])}</a>` : `<a href="${a[3]}">${esc(a[2])}</a>`}</div></div></div>`; }).join("") : '<p class="ck-leer">Keine Änderungen.</p>'}</div>
   </div>
   <p class="klein" style="margin-top:16px">Alle Werte beruhen auf den Plänen und dem Stand, den die Ausbildungsleitung erfasst. Private Checklisten der Auszubildenden fließen nicht ein, und wer was gelesen hat, wird nicht erfasst.</p>`;
 };
