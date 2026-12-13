@@ -65,6 +65,15 @@ ul.lz input{width:auto;margin-top:4px}
 .hk{border-left:5px solid var(--akzent)}.hk-wichtig{border-left-color:var(--rot,#b3261e)}.hk-tipp{border-left-color:var(--gruen)}.hk-info{border-left-color:var(--lila)}.hk-team{border-left-color:var(--lila);background:linear-gradient(135deg,#fff,#f3f1fb);grid-column:1/-1}.hk-admin{border-left-color:var(--grau);background:#faf8f9}
 .hk h3{margin:6px 0 6px}.hk p{margin:0;white-space:pre-line}
 .team-k{background:linear-gradient(135deg,#f4eef3,#ecebf7);border-color:#ddd5e6}
+.tz-kopf{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.tz-kopf h3{margin:0}.tz-kopf button{margin-left:auto}
+.tz-grid{display:grid;grid-template-columns:140px 1fr;gap:22px;align-items:center;margin-top:10px}.tz-ring{width:140px;height:140px}
+.tz-titel{font-size:22px;font-weight:800;color:var(--akzent)}.tz-satz{font-size:15px;color:var(--text);margin:2px 0 18px}
+.tz-linie{position:relative;height:16px;margin:0 30px 44px 8px}.tz-spur{position:absolute;top:5px;left:0;right:0;height:6px;background:#e6dee6;border-radius:9px;overflow:hidden}.tz-voll{height:100%;border-radius:9px}
+.tz-ms{position:absolute;top:0;transform:translateX(-50%);text-align:center}.tz-ms i{display:block;width:16px;height:16px;margin:auto;border-radius:50%;background:#fff;border:3px solid #cfc4ce}
+.tz-ms.an i{border-color:var(--akzent);background:var(--akzent)}.tz-ms.ziel i{border-color:var(--gruen);box-shadow:0 0 0 3px #e6f3e6}.tz-ms.ziel.an i{background:var(--gruen)}
+.tz-ms span{position:absolute;top:20px;left:50%;transform:translateX(-50%);font-size:11px;line-height:1.25;color:var(--grau);white-space:nowrap}.tz-ms span b{display:block;color:var(--text)}
+.tz-fuss{margin:14px 0 0}.tz-ms:last-child span{left:auto;right:-8px;transform:none;text-align:right}
+@media(max-width:640px){.tz-grid{grid-template-columns:1fr}.tz-ring{margin:auto}.tz-ms span{display:none}.tz-ms.an:last-of-type span{display:block}}
 .b-intern{background:var(--akzent)}.b-extern{background:var(--lila)}.b-training{background:var(--gelb)}
 .heute{position:absolute;top:0;bottom:0;width:2px;background:var(--rot)}
 .leg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--grau);margin-top:8px}
@@ -488,8 +497,11 @@ let tzCache = null;
 function teamzielHtml(){
   const t = katalog.teamziel; if(t && t.titel === "Gemeinsamer Ausflug") t.titel = "Mitsprache bei der Bildungsreise";
   if(!t || !t.aktiv) return istAdmin ? `<div class="karte team-k" style="margin-bottom:14px"><b>Teamziel</b> <span class="klein">Noch kein gemeinsames Ziel eingerichtet.</span> <button class="zweit" data-teamziel="1" style="margin-left:8px">Teamziel einrichten</button></div>` : "";
-  return `<div class="karte team-k" style="margin-bottom:14px" id="tzBox"><div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap"><span class="pille extern">Teamziel ${fd(t.von)} – ${fd(t.bis)}</span><h3 style="margin:0">${esc(t.titel)}</h3>${istAdmin ? '<button class="zweit" data-teamziel="1" style="margin-left:auto">Bearbeiten</button>' : ""}</div>
-    ${t.text ? `<p class="klein" style="margin:6px 0 0">${esc(t.text)}</p>` : ""}<p class="klein" style="margin:4px 0 0">Die Bildungsreise findet in jedem Fall statt. Planung im 1. Quartal ${(+(t.bis||"").slice(0,4) || 0) + 1}, Umsetzung im 2. oder 3. Quartal ${(+(t.bis||"").slice(0,4) || 0) + 1}. Mehr dazu unter <a href="#info">Hinweise</a>.</p><div id="tzStand" class="klein" style="margin-top:10px">lade Stand …</div></div>`;
+  const jahr = (+(t.bis||"").slice(0,4) || 0) + 1;
+  return `<div class="karte team-k tz" style="margin-bottom:14px" id="tzBox">
+    <div class="tz-kopf"><span class="pille extern">Teamziel ${fd(t.von)} – ${fd(t.bis)}</span><h3>${esc(t.titel)}</h3>${istAdmin ? '<button class="zweit" data-teamziel="1">Bearbeiten</button>' : ""}</div>
+    <div id="tzStand" class="klein">lade Stand …</div>
+    <p class="klein tz-fuss">${t.text ? esc(t.text) + " " : ""}Die Bildungsreise findet in jedem Fall statt: Planung im 1. Quartal ${jahr}, Reise im 2. oder 3. Quartal ${jahr}. <a href="#info">So funktioniert das Teamziel</a>${t.budget ? " · " + esc(t.budget) : ""}</p></div>`;
 }
 async function ladeTeamziel(){
   const t = katalog.teamziel; const el = $("tzStand"); if(!t || !el) return;
@@ -504,9 +516,27 @@ async function ladeTeamziel(){
   const st = !d.faellig ? "Noch keine Station fällig. Der Stand erscheint, sobald die ersten Einsätze vorbei sind."
     : ende ? (q >= ziel ? "Geschafft! Ihr entscheidet bei der Bildungsreise mit." : "Der Zeitraum ist vorbei. Die Reise findet statt, Ziel und Programm legt die Ausbildungsleitung fest.")
     : q >= ziel ? "Ihr liegt auf Kurs für die Mitsprache. Weiter so!" : "Noch nicht auf Kurs für die Mitsprache. Gemeinsam schafft ihr das.";
-  if($("tzStand")) $("tzStand").innerHTML = `<div style="position:relative;margin:4px 0 8px">${balken(q, q >= ziel ? "var(--gruen)" : "var(--lila)")}<div title="Ziel ${Math.round(ziel*100)} %" style="position:absolute;top:-3px;left:${Math.round(ziel*100)}%;width:2px;height:14px;background:var(--text)"></div></div>
-    <b style="color:var(--text)">${Math.round(q*100)} %</b> der bisher fälligen Stationen sind bestätigt erledigt (${d.erledigt} von ${d.faellig}), Ziel ${Math.round(ziel*100)} %. ${st}
-    <br>Gezählt werden alle Auszubildenden zusammen. Einzelne Werte zeigt das Teamziel nicht.${t.budget ? " " + esc(t.budget) : ""}`;
+  const pz = Math.round(q * 100), zp = Math.round(ziel * 100);
+  const STUFEN = [
+    {ab:0,   t:"Soundcheck",          s:"Mikro an, Licht an. Es geht los."},
+    {ab:25,  t:"Einlass läuft",        s:"Die ersten sind drin. Da geht noch was."},
+    {ab:50,  t:"Vorhang auf",          s:"Halbzeit. Die Chancen stehen gut."},
+    {ab:75,  t:"Zugabe-Rufe",          s:"Endspurt. Wir schaffen das!"},
+    {ab:zp,  t:"Mitsprache!", s:"Ihr entscheidet bei der Bildungsreise mit."},
+    {ab:100, t:"Ausverkauft!",         s:"Alles erledigt. Standing Ovations."},
+  ].filter((x, i, l) => i === l.findIndex(y => y.ab === x.ab)).sort((x, y) => x.ab - y.ab);
+  const jetzt = [...STUFEN].reverse().find(x => pz >= x.ab) || STUFEN[0];
+  const farbe = q >= ziel ? "var(--gruen)" : "var(--akzent)";
+  const R = 52, U = 2 * Math.PI * R;
+  const ring = `<svg viewBox="0 0 130 130" class="tz-ring" role="img" aria-label="${pz} Prozent"><circle cx="65" cy="65" r="${R}" fill="none" stroke="#e9e2ea" stroke-width="14"/>
+    <circle cx="65" cy="65" r="${R}" fill="none" stroke="${farbe}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(U * Math.min(1, q)).toFixed(1)} ${U.toFixed(1)}" transform="rotate(-90 65 65)"/>
+    ${[...Array(12)].map((_, k) => { const w = k / 12 * 2 * Math.PI; return `<line x1="${65 + 38 * Math.sin(w)}" y1="${65 - 38 * Math.cos(w)}" x2="${65 + 42 * Math.sin(w)}" y2="${65 - 42 * Math.cos(w)}" stroke="#c9bfc8" stroke-width="1.5"/>`; }).join("")}
+    <line x1="${65 + 44 * Math.sin(ziel * 2 * Math.PI)}" y1="${65 - 44 * Math.cos(ziel * 2 * Math.PI)}" x2="${65 + 60 * Math.sin(ziel * 2 * Math.PI)}" y2="${65 - 60 * Math.cos(ziel * 2 * Math.PI)}" stroke="var(--text)" stroke-width="3"/>
+    <text x="65" y="68" text-anchor="middle" font-size="26" font-weight="800" fill="var(--text)">${pz} %</text><text x="65" y="86" text-anchor="middle" font-size="10" fill="#6e6870">Ziel ${zp} %</text></svg>`;
+  const linie = `<div class="tz-linie"><div class="tz-spur"><div class="tz-voll" style="width:${Math.min(100, pz)}%;background:${farbe}"></div></div>
+    ${STUFEN.map(x => `<div class="tz-ms ${pz >= x.ab ? "an" : ""} ${x.ab === zp ? "ziel" : ""}" style="left:${x.ab}%"><i></i><span><b>${x.ab} %</b>${esc(x.t)}</span></div>`).join("")}</div>`;
+  if($("tzStand")) $("tzStand").innerHTML = `<div class="tz-grid">${ring}<div><div class="tz-titel">${esc(jetzt.t)}</div><div class="tz-satz">${d.faellig ? esc(jetzt.s) : "Noch keine Teilnahme fällig. Der Stand erscheint, sobald die ersten Einsätze vorbei sind."}${ende && d.faellig ? " " + st : ""}</div>${linie}
+    <div class="klein">${d.erledigt} von ${d.faellig} fälligen Teilnahmen bestätigt, alle zusammen gezählt. Einzelwerte zeigt das Teamziel nicht.</div></div></div>`;
 }
 function teamzielErklaerung(t){
   const j = +(t.bis||"").slice(0,4) || new Date().getFullYear(), q = Math.round(+t.quote || 90);
