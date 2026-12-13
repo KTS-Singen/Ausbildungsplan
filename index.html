@@ -81,9 +81,9 @@ ul.lz input{width:auto;margin-top:4px}
 <div id="modal"><div class="box" id="mbox"></div></div>
 <div id="login"><form class="box" id="loginForm">
  <h3 style="font-size:19px">KTS Singen · Ausbildungsplan</h3>
- <p class="klein" style="margin:0 0 6px">Bitte mit deinen Zugangsdaten anmelden. Der Browser merkt sich die Anmeldung auf diesem Gerät.</p>
- <label for="lMail">E-Mail</label><input type="email" id="lMail" autocomplete="username" required>
- <label for="lPw">Passwort</label><input type="password" id="lPw" autocomplete="current-password" required>
+ <p class="klein" style="margin:0 0 6px">Bitte mit deinen Zugangsdaten anmelden. Die Anmeldung gilt nur, solange dieses Browserfenster offen ist. Nach 20 Minuten ohne Aktivität wirst du automatisch abgemeldet. An gemeinsam genutzten Rechnern das Passwort bitte nicht im Browser speichern lassen und am Ende auf „Abmelden“ klicken.</p>
+ <label for="lMail">E-Mail</label><input type="email" id="lMail" autocomplete="off" required>
+ <label for="lPw">Passwort</label><input type="password" id="lPw" autocomplete="off" required>
  <p id="lFehler" style="color:var(--rot);font-size:14px;min-height:20px;margin:8px 0"></p>
  <button type="submit" style="width:100%">Anmelden</button>
  <p class="klein" style="margin:12px 0 0">Passwort vergessen? Bitte bei der Ausbildungsleitung melden.</p>
@@ -115,7 +115,11 @@ const toast = t => { const m = $("toast"); m.textContent = t; m.style.display = 
 const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 let haken = {}, hakenTimer = null;
 const hakenSchluessel = () => HAKEN + ":" + (mail || "demo").toLowerCase();
-function hakenLokal(){ try{ haken = JSON.parse(localStorage.getItem(hakenSchluessel())) || {}; }catch(e){ haken = {}; } }
+/* Geteilte Rechner: Mit Server liegt nichts dauerhaft im Browser. Anmeldung und Checkliste stehen nur im
+   Sitzungsspeicher (sessionStorage) und verschwinden beim Schließen des Fensters. Nur der Demo-Modus nutzt localStorage. */
+const lager = () => serverAktiv ? sessionStorage : localStorage;
+try{ if(serverAktiv){ localStorage.removeItem(AUTH); Object.keys(localStorage).filter(k => k.startsWith(HAKEN)).forEach(k => localStorage.removeItem(k)); } }catch(e){}
+function hakenLokal(){ try{ haken = JSON.parse(lager().getItem(hakenSchluessel())) || {}; }catch(e){ haken = {}; } }
 /* Checkliste: nur die Auszubildenden selbst liest und schreibt sie (Tabelle ausbildung_haken, siehe EINRICHTUNG.md Schritt 2).
    Der Admin-Zugang hat darauf bewusst keinen Zugriff. */
 async function hakenLaden(){
@@ -124,7 +128,7 @@ async function hakenLaden(){
   try{ const r = await sb("ausbildung_haken?select=daten"); if(r.ok){ const rows = await r.json(); if(rows[0] && rows[0].daten) haken = rows[0].daten; } }catch(e){}
 }
 function hakenSpeichern(){
-  try{ localStorage.setItem(hakenSchluessel(), JSON.stringify(haken)); }catch(e){}
+  try{ lager().setItem(hakenSchluessel(), JSON.stringify(haken)); }catch(e){}
   if(!serverAktiv || istAdmin) return;
   clearTimeout(hakenTimer);
   hakenTimer = setTimeout(async () => { try{
@@ -145,8 +149,8 @@ function checkStand(e){
 }
 
 /* ---------- Anmeldung und Server ---------- */
-function sitzung(){ try{ const s = JSON.parse(localStorage.getItem(AUTH)); if(s && s.access_token) return s; }catch(e){} return null; }
-function sitzungSpeichern(t){ try{ localStorage.setItem(AUTH, JSON.stringify({access_token:t.access_token, refresh_token:t.refresh_token, expires_at:Date.now()+((t.expires_in||3600)-60)*1000, email:(t.user&&t.user.email)||""})); }catch(e){} }
+function sitzung(){ try{ const s = JSON.parse(lager().getItem(AUTH)); if(s && s.access_token) return s; }catch(e){} return null; }
+function sitzungSpeichern(t){ try{ lager().setItem(AUTH, JSON.stringify({access_token:t.access_token, refresh_token:t.refresh_token, expires_at:Date.now()+((t.expires_in||3600)-60)*1000, email:(t.user&&t.user.email)||""})); }catch(e){} }
 async function anmelden(email, pw){
   const r = await fetch(SB_URL+"/auth/v1/token?grant_type=password", {method:"POST", headers:{"apikey":SB_KEY,"Content-Type":"application/json"}, body:JSON.stringify({email, password:pw})});
   if(!r.ok) return false; sitzungSpeichern(await r.json()); return true;
@@ -156,7 +160,11 @@ async function erneuern(){
   try{ const r = await fetch(SB_URL+"/auth/v1/token?grant_type=refresh_token", {method:"POST", headers:{"apikey":SB_KEY,"Content-Type":"application/json"}, body:JSON.stringify({refresh_token:s.refresh_token})});
     if(!r.ok) return false; sitzungSpeichern(await r.json()); return true; }catch(e){ return false; }
 }
-function abmelden(){ try{ localStorage.removeItem(AUTH); }catch(e){} location.reload(); }
+function abmelden(){ try{ sessionStorage.clear(); localStorage.removeItem(AUTH); }catch(e){} location.reload(); }
+/* Automatisch abmelden nach 20 Minuten ohne Aktivität */
+const LEERLAUF = 20 * 60 * 1000; let zuletzt = Date.now();
+["click","keydown","mousemove","touchstart","scroll"].forEach(ev => document.addEventListener(ev, () => { zuletzt = Date.now(); }, {passive:true}));
+setInterval(() => { if(serverAktiv && sitzung() && Date.now() - zuletzt > LEERLAUF) abmelden(); }, 30000);
 async function sb(pfad, opt){
   opt = opt || {}; let s = sitzung();
   if(s && Date.now() > s.expires_at){ await erneuern(); s = sitzung(); }
@@ -164,7 +172,7 @@ async function sb(pfad, opt){
   opt.headers = Object.assign({"apikey":SB_KEY, "Authorization":"Bearer "+s.access_token, "Content-Type":"application/json"}, opt.headers||{});
   let r = await fetch(SB_URL+"/rest/v1/"+pfad, opt);
   if(r.status === 401){ if(await erneuern()){ opt.headers.Authorization = "Bearer "+sitzung().access_token; r = await fetch(SB_URL+"/rest/v1/"+pfad, opt); }
-    if(r.status === 401){ try{ localStorage.removeItem(AUTH); }catch(e){} zeigeLogin(); throw new Error("login"); } }
+    if(r.status === 401){ try{ lager().removeItem(AUTH); }catch(e){} zeigeLogin(); throw new Error("login"); } }
   return r;
 }
 function zeigeLogin(){ $("login").classList.add("an"); setTimeout(() => $("lMail").focus(), 50); }
