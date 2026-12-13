@@ -66,6 +66,15 @@ ul.lz input{width:auto;margin-top:4px}
 .hk h3{margin:6px 0 6px}.hk p{margin:0;white-space:pre-line}
 .tz-neu{margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#fdecea;color:var(--text)}
 .ck-raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:12px;margin-bottom:14px}.ck-k{padding:14px 16px}.ck-k.ck-warn{border-left:5px solid var(--rot)}.ck-z{font-size:30px;font-weight:800;line-height:1.1}.ck-t{font-weight:700;margin:2px 0 4px}.ck-tz{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}.knopf-link{align-self:center;font-size:14px}
+.st-k{display:flex;flex-direction:column;border-top:5px solid var(--akzent);padding:16px 18px}.st-k.st-extern{border-top-color:var(--lila)}.st-k.st-training{border-top-color:var(--gelb)}
+.st-kopf{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.st-kopf h3{margin:0;font-size:18px;line-height:1.25}.st-pillen{flex-shrink:0;text-align:right}
+.st-meta{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:10px 0 0;font-size:14px}.st-meta dt{color:var(--grau);font-weight:600}.st-meta dd{margin:0}
+.st-lead{margin:12px 0 0;font-size:15px;padding:10px 12px;background:var(--grau-hell);border-radius:8px;opacity:.95}
+.st-abschnitt{margin:14px 0 6px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--grau)}.st-abschnitt span{display:inline-block;margin-left:4px;padding:0 7px;border-radius:9px;background:var(--grau-hell);color:var(--text);letter-spacing:0}
+ol.st-lz{margin:0;padding:0;list-style:none;counter-reset:lz}ol.st-lz li{counter-increment:lz;position:relative;padding:0 0 0 30px;margin:7px 0;font-size:15px;line-height:1.4}ol.st-lz li::before{content:counter(lz);position:absolute;left:0;top:0;width:21px;height:21px;border-radius:50%;background:var(--akzent-hell);color:var(--akzent);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.st-extern ol.st-lz li::before{background:var(--lila-hell);color:var(--lila)}.st-training ol.st-lz li::before{background:var(--gelb-hell);color:var(--gelb)}
+.st-fuss{margin-top:auto;padding-top:12px}.st-fuss>*:first-child{border-top:1px solid var(--rand);padding-top:10px;margin-top:4px}
+.st-mein{font-size:14px;margin-bottom:8px;color:var(--gruen)}.st-bbp{font-size:12px}.st-bbp-k{display:block;color:var(--grau);font-weight:700;margin-bottom:4px}.st-tag{display:inline-block;padding:2px 8px;margin:0 4px 4px 0;border:1px solid var(--rand);border-radius:6px;color:var(--grau);background:#fff}
 .nav-neu{display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;background:var(--rot,#b3261e);color:#fff;font-size:10px;font-weight:800;text-transform:uppercase;vertical-align:2px}
 .pille.neu{background:var(--rot,#b3261e);color:#fff}.ist-neu{box-shadow:0 0 0 2px #f2c1bd}.zeile-neu td{background:#fff4f3}
 .team-k{background:linear-gradient(135deg,#f4eef3,#ecebf7);border-color:#ddd5e6}
@@ -431,12 +440,19 @@ function zeitleiste(zeilen){
 }
 V.stationen = () => {
   const l = stationen();
-  const karte = s => `<div class="karte ${istNeu("stationen", s.geaendert) ? "ist-neu" : ""}"><div>${neuPille("stationen", s.geaendert)}<span class="pille ${esc(s.typ)}">${TYP[s.typ]||""}</span><span class="pille ${s.status==="aktiv"?"ok":"grau"}">${s.status==="aktiv"?"läuft":"in Vorbereitung"}</span></div>
-    <h3>${esc(s.titel)}</h3><p class="klein" style="margin:0">${esc(s.ort||"")}${s.dauer?" · "+esc(s.dauer):""}${s.ansprech?" · "+esc(s.ansprech):""}</p>
-    ${s.beschreibung?`<p style="margin:8px 0 0;font-size:15px">${esc(s.beschreibung)}</p>`:""}
-    <p class="klein" style="margin:10px 0 0">Was du hier lernst:</p><ul class="lz">${(s.lz||[]).map(z => `<li>· ${esc(z)}</li>`).join("")}</ul>
-    ${(s.bbp||[]).length?`<p class="klein" style="margin:10px 0 0">Bezug Ausbildungsberufsbild: ${(s.bbp||[]).map(esc).join(" · ")}</p>`:""}
-    ${istAdmin?`<p style="margin:12px 0 0"><button class="zweit" data-station="${esc(s.id)}">Bearbeiten</button></p>`:""}</div>`;
+  const meinPlan = !istAdmin && plaene.length ? plaene[0] : null;
+  const karte = s => { const mein = meinPlan ? sortE(meinPlan.einsaetze).filter(e => e.stationId === s.id) : [];
+    const meta = [["Wo", s.ort], ["Dauer", s.dauer], ["Kontakt", s.ansprech]].filter(x => x[1]);
+    return `<div class="karte st-k st-${esc(s.typ)} ${istNeu("stationen", s.geaendert) ? "ist-neu" : ""}">
+    <div class="st-kopf"><h3>${esc(s.titel)}</h3><div class="st-pillen">${neuPille("stationen", s.geaendert)}<span class="pille ${s.status==="aktiv"?"ok":"grau"}">${s.status==="aktiv"?"angeboten":"in Vorbereitung"}</span></div></div>
+    ${meta.length ? `<dl class="st-meta">${meta.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
+    ${s.beschreibung ? `<p class="st-lead">${esc(s.beschreibung)}</p>` : ""}
+    ${(s.lz||[]).length ? `<div class="st-abschnitt">Lernziele <span>${(s.lz||[]).length}</span></div><ol class="st-lz">${(s.lz||[]).map(z => `<li>${esc(z)}</li>`).join("")}</ol>` : ""}
+    <div class="st-fuss">
+      ${mein.length ? `<div class="st-mein"><b>Dein Einsatz:</b> ${mein.map(e => `${fd(e.von)} – ${fd(e.bis)}`).join(", ")}</div>` : ""}
+      ${(s.bbp||[]).length ? `<div class="st-bbp"><span class="st-bbp-k">Ausbildungsberufsbild</span>${(s.bbp||[]).map(b => `<span class="st-tag">${esc(b)}</span>`).join("")}</div>` : ""}
+      ${istAdmin ? `<p style="margin:10px 0 0"><button class="zweit" data-station="${esc(s.id)}">Bearbeiten</button></p>` : ""}
+    </div></div>`; };
   return `<div class="kopf"><h2>Stationen und Trainings</h2>${istAdmin?'<button data-station="">Station hinzufügen</button>':""}</div>
   ${["intern","extern","training"].map(t => { const g = l.filter(s => s.typ === t); return g.length ? `<h3 style="margin-top:20px">${{intern:"Im Haus",extern:"Externe Hospitanzen",training:"Trainings und Kurse"}[t]}</h3><div class="raster">${g.map(karte).join("")}</div>` : ""; }).join("") || leer("Noch keine Stationen.","")}`;
 };
