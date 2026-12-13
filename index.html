@@ -65,6 +65,7 @@ ul.lz input{width:auto;margin-top:4px}
 .hk{border-left:5px solid var(--akzent)}.hk-wichtig{border-left-color:var(--rot,#b3261e)}.hk-tipp{border-left-color:var(--gruen)}.hk-info{border-left-color:var(--lila)}.hk-team{border-left-color:var(--lila);background:linear-gradient(135deg,#fff,#f3f1fb);grid-column:1/-1}.hk-admin{border-left-color:var(--grau);background:#faf8f9}
 .hk h3{margin:6px 0 6px}.hk p{margin:0;white-space:pre-line}
 .tz-neu{margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#fdecea;color:var(--text)}
+.ck-raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:12px;margin-bottom:14px}.ck-k{padding:14px 16px}.ck-k.ck-warn{border-left:5px solid var(--rot)}.ck-z{font-size:30px;font-weight:800;line-height:1.1}.ck-t{font-weight:700;margin:2px 0 4px}.ck-tz{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}.knopf-link{align-self:center;font-size:14px}
 .nav-neu{display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;background:var(--rot,#b3261e);color:#fff;font-size:10px;font-weight:800;text-transform:uppercase;vertical-align:2px}
 .pille.neu{background:var(--rot,#b3261e);color:#fff}.ist-neu{box-shadow:0 0 0 2px #f2c1bd}.zeile-neu td{background:#fff4f3}
 .team-k{background:linear-gradient(135deg,#f4eef3,#ecebf7);border-color:#ddd5e6}
@@ -365,17 +366,18 @@ function start(){
   if($("pwa")) $("pwa").onclick = () => passwortAendern(false);
   if(serverAktiv && sitzung() && sitzung().pwa) setTimeout(() => passwortAendern(true), 0);
   $("saison").textContent = katalog.stand ? "Stand " + fd(katalog.stand) : "";
-  const tabs = [["plan", istAdmin ? "Zeitpläne" : "Mein Plan"], ["stationen","Stationen"], ["inhalte","Lerninhalte"], ...(istAdmin || (katalog.teamziel && katalog.teamziel.aktiv) ? [["reise","Bildungsreise"]] : []), ...(istAdmin ? [["azubis","Auszubildende"]] : []), ["info","Hinweise"]];
+  const tabs = [...(istAdmin ? [["cockpit","Cockpit"]] : []), ["plan", istAdmin ? "Zeitpläne" : "Mein Plan"], ["stationen","Stationen"], ["inhalte","Lerninhalte"], ...(istAdmin || (katalog.teamziel && katalog.teamziel.aktiv) ? [["reise","Bildungsreise"]] : []), ...(istAdmin ? [["azubis","Auszubildende"]] : []), ["info","Hinweise"]];
   $("nav").innerHTML = tabs.map(([k,t]) => `<a href="#${k}" data-tab="${k}">${t}</a>`).join("");
   render();
   if(gesehen && !vorschau && katalog.teamziel && katalog.teamziel.aktiv) holeTeamzielStand().then(() => navMarken());
 }
 function render(){
   if(!katalog) return;
-  let v = (location.hash||"#plan").slice(1); if(!V[v] || (v === "azubis" && !istAdmin) || (v === "reise" && !istAdmin && !(katalog.teamziel && katalog.teamziel.aktiv))) v = "plan";
+  let v = (location.hash||(istAdmin ? "#cockpit" : "#plan")).slice(1); if(!V[v] || ((v === "azubis" || v === "cockpit") && !istAdmin) || (v === "reise" && !istAdmin && !(katalog.teamziel && katalog.teamziel.aktiv))) v = "plan";
   for(const a of $("nav").children) a.classList.toggle("aktiv", a.dataset.tab === v);
   $("main").innerHTML = (vorschau ? `<div class="ampel gelb" style="margin-bottom:16px"><b>Vorschau: So sieht ${esc(vorschau.name||vorschau.owner)} das Tool.</b> Du siehst dieselben Seiten wie die Person. Ihre privaten Häkchen werden nicht geladen, hier ist die Checkliste deshalb leer. Was du hier anklickst, wird nicht gespeichert. <button class="zweit" data-vorschauende="1" style="margin-left:8px">Vorschau beenden</button></div>` : "") + V[v]();
   if($("tzBox")) ladeTeamziel();
+  if($("ckTzStand")) ladeCockpitTz();
   markiereGesehen(v);
 }
 window.addEventListener("hashchange", render);
@@ -559,6 +561,79 @@ function bearbeiteEinsatz(eid, pid){
     const alt = p.einsaetze || []; p.einsaetze = eid ? alt.map(x => x.id === eid ? n : x) : [...alt, n];
     if(await speicherePlan(p)) schliesse(); else p.einsaetze = alt; };
   loeschKnopf(async () => { const alt = p.einsaetze; p.einsaetze = alt.filter(x => x.id !== eid); if(await speicherePlan(p)) return true; p.einsaetze = alt; return false; });
+}
+
+/* ---------- Cockpit: Gesamtübersicht nur für Admin und Ausbildungsleitung ---------- */
+/* Grundlage sind ausschließlich Pläne und der von der Leitung erfasste Stand. Private Checklisten fließen nicht ein. */
+const bereichVon = p => /technik/i.test(p.beruf || "") ? "Technik" : "Kaufmännisch";
+function cockpitPerson(p){
+  const l = sortE(p.einsaetze), er = p.erledigt || {};
+  const jetzt = l.find(e => e.von <= heute && heute <= e.bis), naechst = l.find(e => e.von > heute);
+  const abw = (p.abwesenheiten||[]).find(x => x.von <= heute && heute <= x.bis);
+  const zuBest = l.filter(e => e.bis < heute && !er["s:" + e.stationId]);
+  const ids = [...new Set(l.map(e => e.stationId)), ...Object.keys(er).filter(k => k.startsWith("s:")).map(k => k.slice(2))];
+  const st = [...new Set(ids)].map(station).filter(Boolean);
+  const stOk = st.filter(s => er["s:" + s.id]).length;
+  const lzGes = st.reduce((a, s) => a + (s.lz||[]).length, 0), lzOk = st.reduce((a, s) => a + (s.lz||[]).filter(z => er["s:" + s.id] || er["z:" + s.id + ":" + z]).length, 0);
+  return {p, jetzt, naechst, abw, zuBest, stGes:st.length, stOk, lzGes, lzOk, m:machbarkeit(p)};
+}
+V.cockpit = () => {
+  if(!istAdmin) return "";
+  const aktiv = plaene.filter(p => p.status !== "beendigung" || (zielEnde(p) || "9999") >= heute);
+  const L = aktiv.map(cockpitPerson).sort((a, b) => (a.p.name||a.p.owner||"").localeCompare(b.p.name||b.p.owner||"", "de"));
+  const ber = {}; for(const x of L){ const b = bereichVon(x.p); ber[b] = (ber[b]||0) + 1; }
+  const jahre = {}; for(const x of L){ const j = x.p.jahr ? x.p.jahr + ". Jahr" : "Jahr offen"; jahre[j] = (jahre[j]||0) + 1; }
+  const imEinsatz = L.filter(x => x.jetzt && !x.abw).length, abwesend = L.filter(x => x.abw).length;
+  const zuBest = L.reduce((a, x) => a + x.zuBest.length, 0);
+  const rot = L.filter(x => x.m && x.m.ampel === "rot").length, gelb = L.filter(x => x.m && x.m.ampel === "gelb").length, ohneZeit = L.filter(x => !x.m).length;
+  const lzOk = L.reduce((a, x) => a + x.lzOk, 0), lzGes = L.reduce((a, x) => a + x.lzGes, 0);
+  const kachel = (zahl, text, extra, art) => `<div class="karte ck-k ${art||""}"><div class="ck-z">${zahl}</div><div class="ck-t">${text}</div>${extra ? `<div class="klein">${extra}</div>` : ""}</div>`;
+  const tz = katalog.teamziel && katalog.teamziel.aktiv ? `<div class="karte team-k" id="ckTz"><span class="pille extern">Bildungsreise · Teamziel ${fd(katalog.teamziel.von)} – ${fd(katalog.teamziel.bis)}</span><div id="ckTzStand" class="klein" style="margin-top:8px">lade Stand …</div><p style="margin:10px 0 0"><a href="#reise">Zur Bildungsreise</a></p></div>` : `<div class="karte team-k"><b>Bildungsreise</b> <span class="klein">Kein Teamziel aktiv.</span> <a href="#reise">Einrichten</a></div>`;
+  // laufende Stationen, gebündelt
+  const laeuft = {}; for(const x of L) if(x.jetzt && !x.abw){ const s = station(x.jetzt.stationId); const k = s ? s.titel : "Station"; (laeuft[k] = laeuft[k] || []).push(`${esc(x.p.name||x.p.owner)} <span class="klein">bis ${fd(x.jetzt.bis)}</span>`); }
+  const offenListe = L.flatMap(x => x.zuBest.map(e => ({x, e}))).sort((a, b) => (a.e.bis||"").localeCompare(b.e.bis||""));
+  // letzte Änderungen (30 Tage), nur Inhalte und Pläne, kein Lese-Tracking
+  const grenze = new Date(Date.now() - 30 * 864e5).toISOString(), ae = [];
+  for(const h of (katalog.hinweisKarten||[])) if(h.geaendert > grenze) ae.push([h.geaendert, "Hinweis", h.titel, "#info"]);
+  for(const i of (katalog.inhalte||[])) if(i.geaendert > grenze) ae.push([i.geaendert, "Lerninhalt", i.titel, "#inhalte"]);
+  for(const s of (katalog.stationen||[])) if(s.geaendert > grenze) ae.push([s.geaendert, "Station", s.titel, "#stationen"]);
+  if(katalog.teamziel && katalog.teamziel.geaendert > grenze) ae.push([katalog.teamziel.geaendert, "Teamziel", katalog.teamziel.titel, "#reise"]);
+  for(const p of plaene){ if(p.standGeaendert > grenze) ae.push([p.standGeaendert, "Stand erfasst", p.name||p.owner, "", p.id]);
+    else if(p.planGeaendert > grenze) ae.push([p.planGeaendert, "Plan geändert", p.name||p.owner, "", p.id]); }
+  ae.sort((a, b) => b[0].localeCompare(a[0]));
+  const AMP = {rot:"rotp", gelb:"gelbp", gruen:"ok"}, AMPT = {rot:"Zeit knapp", gelb:"Eng", gruen:"Passt"};
+  return `<div class="kopf"><h2>Cockpit</h2><span class="klein">Stand ${fd(heute)}</span></div>
+  <div class="ck-raster">
+    ${kachel(L.length, "Auszubildende", Object.entries(ber).map(([k, v]) => `${k} ${v}`).join(" · ") + (Object.keys(jahre).length ? "<br>" + Object.entries(jahre).sort().map(([k, v]) => `${k}: ${v}`).join(" · ") : ""))}
+    ${kachel(imEinsatz, "gerade im Einsatz", abwesend ? `${abwesend} abwesend (Block, Urlaub, Fehltag)` : "niemand abwesend")}
+    ${kachel(zuBest, "Einsätze zu bestätigen", "vorbei, Stand noch nicht erfasst", zuBest ? "ck-warn" : "")}
+    ${kachel(lzGes ? Math.round(lzOk / lzGes * 100) + " %" : "–", "Lernziele bestätigt", lzGes ? `${lzOk} von ${lzGes} in geplanten Stationen` : "noch keine Stationen geplant")}
+    ${kachel(rot + gelb, "Zeitplan kritisch", `${rot} rot, ${gelb} gelb${ohneZeit ? `, ${ohneZeit} ohne Ausbildungszeit` : ""}`, rot ? "ck-warn" : "")}
+  </div>
+  ${tz}
+  <h3 style="margin-top:22px">Auszubildende im Überblick</h3>
+  ${L.length ? `<table class="stapel"><thead><tr><th>Name</th><th>Bereich / Jahr</th><th>Jetzt</th><th>Als Nächstes</th><th>Stationen</th><th>Lernziele</th><th>Zeitplan</th><th></th></tr></thead><tbody>
+  ${L.map(x => { const s = x.jetzt && station(x.jetzt.stationId), n = x.naechst && station(x.naechst.stationId);
+    return `<tr><td><b>${esc(x.p.name||x.p.owner)}</b></td><td>${esc(bereichVon(x.p))}${x.p.jahr ? " · " + esc(x.p.jahr) + ". Jahr" : ""}</td>
+    <td>${x.abw ? `<span class="pille grau">${esc(ABW[x.abw.art])}</span> bis ${fd(x.abw.bis)}` : s ? `${esc(s.titel)}<br><span class="klein">bis ${fd(x.jetzt.bis)}</span>` : '<span class="klein">nichts geplant</span>'}</td>
+    <td>${n ? `${esc(n.titel)}<br><span class="klein">ab ${fd(x.naechst.von)}</span>` : '<span class="klein">–</span>'}</td>
+    <td>${x.stOk} von ${x.stGes}${x.zuBest.length ? `<br><span class="pille rotp">${x.zuBest.length} zu bestätigen</span>` : ""}</td>
+    <td style="min-width:110px">${x.lzGes ? `${x.lzOk} von ${x.lzGes}${balken(x.lzOk / x.lzGes)}` : "–"}</td>
+    <td>${x.m ? `<span class="pille ${AMP[x.m.ampel]}">${AMPT[x.m.ampel]}</span>` : '<span class="klein">Zeit fehlt</span>'}</td>
+    <td><div class="aktionen"><button class="zweit" data-startstand="${esc(x.p.id)}">Stand erfassen</button><a class="knopf-link" href="#plan" data-wahl="${esc(x.p.id)}">Plan</a></div></td></tr>`; }).join("")}</tbody></table>` : leer("Noch keine Auszubildenden angelegt.", "Unter „Auszubildende“ anlegen.")}
+  <div class="raster" style="margin-top:18px">
+    <div class="karte"><h3>Läuft gerade</h3>${Object.keys(laeuft).length ? Object.entries(laeuft).map(([k, v]) => `<p style="margin:6px 0"><b>${esc(k)}</b>: ${v.join(", ")}</p>`).join("") : '<p class="klein">Gerade läuft kein Einsatz.</p>'}</div>
+    <div class="karte"><h3>Zu bestätigen</h3>${offenListe.length ? offenListe.slice(0, 12).map(({x, e}) => `<p style="margin:6px 0">${esc(x.p.name||x.p.owner)}: <b>${esc((station(e.stationId)||{}).titel||"Station")}</b> <span class="klein">endete ${fd(e.bis)}</span> <button class="zweit" data-startstand="${esc(x.p.id)}">Stand erfassen</button></p>`).join("") + (offenListe.length > 12 ? `<p class="klein">und ${offenListe.length - 12} weitere</p>` : "") : '<p class="klein">Alles bestätigt.</p>'}</div>
+    <div class="karte"><h3>Neu in den letzten 30 Tagen</h3>${ae.length ? ae.slice(0, 12).map(a => `<p style="margin:6px 0"><span class="klein">${new Date(a[0]).toLocaleDateString("de-DE")}</span> · ${esc(a[1])}: ${a[4] ? `<a href="#plan" data-wahl="${esc(a[4])}">${esc(a[2])}</a>` : `<a href="${a[3]}">${esc(a[2])}</a>`}</p>`).join("") : '<p class="klein">Keine Änderungen.</p>'}</div>
+  </div>
+  <p class="klein" style="margin-top:16px">Alle Werte beruhen auf den Plänen und dem Stand, den die Ausbildungsleitung erfasst. Private Checklisten der Auszubildenden fließen nicht ein, und wer was gelesen hat, wird nicht erfasst.</p>`;
+};
+async function ladeCockpitTz(){
+  const t = katalog.teamziel, el = $("ckTzStand"); if(!t || !el) return;
+  const d = await holeTeamzielStand(); if(!$("ckTzStand")) return; if(!d){ $("ckTzStand").textContent = "Stand gerade nicht abrufbar."; return; }
+  const ziel = (+t.quote || 90) / 100, pz = d.faellig ? Math.round(d.erledigt / d.faellig * 100) : 0, zp = Math.round(ziel * 100);
+  const fehlt = Math.max(0, Math.ceil(ziel * d.faellig - 1e-9) - d.erledigt);
+  $("ckTzStand").innerHTML = `<div class="ck-tz"><div class="ck-z">${d.faellig ? pz + " %" : "–"}</div><div>${d.faellig ? `${d.erledigt} von ${d.faellig} fälligen Teilnahmen bestätigt, Ziel ${zp} %. ${fehlt ? `<b>Noch ${fehlt} ${fehlt === 1 ? "Bestätigung" : "Bestätigungen"} bis zur Mitsprache</b> nach heutigem Stand.` : "<b>Mitsprache erreicht</b> nach heutigem Stand."}` : "Noch keine Teilnahme fällig."} Im Zeitraum insgesamt geplant: ${d.geplant}.${balken(Math.min(1, d.faellig ? d.erledigt / d.faellig : 0))}</div></div>`;
 }
 /* ---------- Teamziel: ein gemeinsames Ziel für alle, nur Summen, keine Einzelwerte ---------- */
 let tzCache = null;
@@ -829,7 +904,7 @@ function bearbeiteStartstand(pid){
   $("f").onsubmit = async ev => { ev.preventDefault(); const n = {};
     $("mbox").querySelectorAll("[data-st]").forEach(c => { if(c.checked) n["s:"+c.dataset.st] = 1; });
     $("mbox").querySelectorAll("[data-lz]").forEach(c => { if(c.checked && !n["s:"+c.dataset.lz]) n["z:"+c.dataset.lz+":"+c.value] = 1; });
-    const alt = p.erledigt; p.erledigt = n; if(await speicherePlan(p)) schliesse(); else p.erledigt = alt; };
+    const alt = p.erledigt, altZ = p.standGeaendert; p.erledigt = n; p.standGeaendert = jetztIso(); if(await speicherePlan(p)) schliesse(); else { p.erledigt = alt; p.standGeaendert = altZ; } };
 }
 function bearbeiteAzubi(id){
   const p = id ? plaene.find(x => x.id === id) : {owner:"", name:"", beruf:"Veranstaltungskaufleute", jahr:"", einsaetze:[]};
