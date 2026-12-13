@@ -117,6 +117,17 @@ const TYP = {intern:"Im Haus", extern:"Extern", training:"Training"};
 const toast = t => { const m = $("toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => m.style.display = "none", 2800); };
 const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 let haken = {}, hakenTimer = null;
+/* Vorschau: der Admin sieht das Tool so, wie eine Auszubildende es sieht. Ihre private Checkliste wird dabei NICHT geladen. */
+let vorschau = null, vorschauAlt = null;
+function vorschauStart(pid){
+  const p = plaene.find(x => x.id === pid); if(!p) return;
+  vorschauAlt = {plaene, haken, wahl}; vorschau = p; plaene = [p]; haken = {}; istAdmin = false; wahl = p.id;
+  schliesse(); location.hash = "#plan"; start(); window.scrollTo(0, 0);
+}
+function vorschauEnde(){
+  if(!vorschau) return; ({plaene, haken, wahl} = vorschauAlt); vorschau = null; vorschauAlt = null; istAdmin = true;
+  location.hash = "#azubis"; start();
+}
 const hakenSchluessel = () => HAKEN + ":" + (mail || "demo").toLowerCase();
 /* Geteilte Rechner: Mit Server liegt nichts dauerhaft im Browser. Anmeldung und Checkliste stehen nur im
    Sitzungsspeicher (sessionStorage) und verschwinden beim Schließen des Fensters. Nur der Demo-Modus nutzt localStorage. */
@@ -131,6 +142,7 @@ async function hakenLaden(){
   try{ const r = await sb("ausbildung_haken?select=daten"); if(r.ok){ const rows = await r.json(); if(rows[0] && rows[0].daten) haken = rows[0].daten; } }catch(e){}
 }
 function hakenSpeichern(){
+  if(vorschau) return; // Vorschau des Admins: Häkchen nur zum Ausprobieren, nichts wird gespeichert
   try{ lager().setItem(hakenSchluessel(), JSON.stringify(haken)); }catch(e){}
   if(!serverAktiv || istAdmin) return;
   clearTimeout(hakenTimer);
@@ -190,7 +202,7 @@ function checkStand(e){
 
 /* ---------- Anmeldung und Server ---------- */
 function sitzung(){ try{ const s = JSON.parse(lager().getItem(AUTH)); if(s && s.access_token) return s; }catch(e){} return null; }
-function sitzungSpeichern(t){ try{ lager().setItem(AUTH, JSON.stringify({access_token:t.access_token, refresh_token:t.refresh_token, expires_at:Date.now()+((t.expires_in||3600)-60)*1000, email:(t.user&&t.user.email)||""})); }catch(e){} }
+function sitzungSpeichern(t){ try{ lager().setItem(AUTH, JSON.stringify({access_token:t.access_token, refresh_token:t.refresh_token, expires_at:Date.now()+((t.expires_in||3600)-60)*1000, email:(t.user&&t.user.email)||"", pwa:!!(t.user&&t.user.user_metadata&&t.user.user_metadata.pw_aendern)})); }catch(e){} }
 async function anmelden(email, pw){
   const r = await fetch(SB_URL+"/auth/v1/token?grant_type=password", {method:"POST", headers:{"apikey":SB_KEY,"Content-Type":"application/json"}, body:JSON.stringify({email, password:pw})});
   if(!r.ok) return false; sitzungSpeichern(await r.json()); return true;
@@ -275,8 +287,11 @@ const station = id => (katalog.stationen||[]).find(s => s.id === id);
 const sortE = l => [...(l||[])].sort((a,b) => (a.von||"").localeCompare(b.von||""));
 const V = {};
 function start(){
-  $("wer").innerHTML = (serverAktiv ? esc(mail) + (istAdmin ? " · Admin" : "") + ' <button id="abm">Abmelden</button>' : '<span class="pille training">Demo, kein Server eingetragen</span>');
+  if(vorschau){ $("wer").innerHTML = '<span class="pille gelbp">Vorschau</span> <button id="vsEnde">Vorschau beenden</button>'; $("vsEnde").onclick = vorschauEnde; }
+  else $("wer").innerHTML = (serverAktiv ? esc(mail) + (istAdmin ? " · Admin" : "") + ' <button id="pwa">Passwort ändern</button> <button id="abm">Abmelden</button>' : '<span class="pille training">Demo, kein Server eingetragen</span>');
   if($("abm")) $("abm").onclick = abmelden;
+  if($("pwa")) $("pwa").onclick = () => passwortAendern(false);
+  if(serverAktiv && sitzung() && sitzung().pwa) setTimeout(() => passwortAendern(true), 0);
   $("saison").textContent = katalog.stand ? "Stand " + fd(katalog.stand) : "";
   const tabs = [["plan", istAdmin ? "Zeitpläne" : "Mein Plan"], ["stationen","Stationen"], ["inhalte","Lerninhalte"], ...(istAdmin ? [["azubis","Auszubildende"]] : []), ["info","Hinweise"]];
   $("nav").innerHTML = tabs.map(([k,t]) => `<a href="#${k}" data-tab="${k}">${t}</a>`).join("");
@@ -286,7 +301,7 @@ function render(){
   if(!katalog) return;
   let v = (location.hash||"#plan").slice(1); if(!V[v] || (v === "azubis" && !istAdmin)) v = "plan";
   for(const a of $("nav").children) a.classList.toggle("aktiv", a.dataset.tab === v);
-  $("main").innerHTML = V[v]();
+  $("main").innerHTML = (vorschau ? `<div class="ampel gelb" style="margin-bottom:16px"><b>Vorschau: So sieht ${esc(vorschau.name||vorschau.owner)} das Tool.</b> Du siehst dieselben Seiten wie die Person. Ihre privaten Häkchen werden nicht geladen, hier ist die Checkliste deshalb leer. Was du hier anklickst, wird nicht gespeichert. <button class="zweit" data-vorschauende="1" style="margin-left:8px">Vorschau beenden</button></div>` : "") + V[v]();
 }
 window.addEventListener("hashchange", render);
 
@@ -300,7 +315,7 @@ V.plan = () => {
   const akt = l.find(e => e.von <= heute && heute <= e.bis) || l.find(e => e.von > heute); const s = akt && station(akt.stationId);
   const vorher = erledigtListe(p).filter(x => x.ganz && !l.some(e => e.stationId === x.s.id)).length;
   const fertig = l.filter(e => e.bis < heute || (vorErl(p, e.stationId) && e.von <= heute)).length + vorher, alleSt = l.length + vorher;
-  return `<h2>${istAdmin ? "Plan von " + esc(p.name||p.owner) : "Hallo" + (p.name ? " " + esc(p.name) : "")}</h2>${auswahl}
+  return `<h2>${istAdmin ? "Plan von " + esc(p.name||p.owner) : "Hallo" + (p.name ? " " + esc(p.name) : "")}</h2>${auswahl}${istAdmin ? `<p style="margin:-4px 0 14px"><button class="zweit" data-vorschau="${esc(p.id)}">So sieht ${esc(p.name||p.owner)} das Tool</button></p>` : ""}
   <div class="held"><div class="naechste">${akt ? `<div class="k">${akt.von <= heute ? "Aktuell" : "Als Nächstes"}</div><div class="t">${esc(s?.titel||"Station")}</div>
     <dl><dt>Wann</dt><dd>${fd(akt.von)} bis ${fd(akt.bis)}</dd><dt>Wo</dt><dd>${esc(akt.ort||s?.ort||"–")}</dd><dt>Ansprechpartner</dt><dd>${esc(s?.ansprech||"–")}</dd>${akt.hinweis?`<dt>Hinweis</dt><dd>${esc(akt.hinweis)}</dd>`:""}</dl>
     <p style="margin:14px 0 0"><button data-einsatz="${esc(akt.id)}">Lernziele und Vorbereitung</button></p>` : `<div class="t">Kein weiterer Einsatz geplant</div>`}</div>
@@ -358,7 +373,7 @@ V.azubis = () => {
   const l = [...plaene].sort((a,b) => (a.name||"").localeCompare(b.name||"", "de"));
   return `<div class="kopf"><h2>Auszubildende</h2><div class="aktionen"><button class="zweit" data-bericht="laden">Monatsübersicht (PDF)</button><button class="zweit" data-bericht="test">Testversand an mich</button><button class="zweit" data-bericht="alle">Jetzt an alle senden</button><button data-azubi="">Auszubildende anlegen</button></div></div>
   <p class="hinweis">Beim Anlegen entstehen Login und Plan in einem Schritt. Das Startpasswort gibst du persönlich weiter. Alle Auszubildenden sehen nur ihren eigenen Plan. Wer nicht bei null anfängt: über „Startstand“ trägst du ein, welche Stationen und Lernziele schon erledigt sind.</p>
-  ${l.length ? `<table class="stapel"><thead><tr><th>Name</th><th>Login (E-Mail)</th><th>Beruf / Jahr</th><th>Ausbildungsende</th><th>Einsätze</th><th>Bereits absolviert</th><th></th></tr></thead><tbody>${l.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.owner)}</td><td>${esc(p.beruf||"")}${p.jahr?" · "+esc(p.jahr)+". Jahr":""}</td><td>${zielEnde(p) ? fd(zielEnde(p)) : "–"} ${statusPille(p)}${(() => { const m = machbarkeit(p); return m && p.status !== "beendigung" && m.ampel !== "gruen" ? `<span class="pille ${m.ampel === "rot" ? "rotp" : "gelbp"}">${m.ampel === "rot" ? "nicht machbar" : "knapp"}</span>` : ""; })()}</td><td>${(p.einsaetze||[]).length}</td><td>${(() => { const a = erledigtListe(p); const g = a.filter(x => x.ganz).length, t = a.length - g; return a.length ? `${g ? g + (g === 1 ? " Station" : " Stationen") : ""}${g && t ? ", " : ""}${t ? t + " teilweise" : ""}` : "–"; })()}</td><td><div class="aktionen"><button class="zweit" data-azubi="${esc(p.id)}">Bearbeiten</button><button class="zweit" data-startstand="${esc(p.id)}">Startstand</button></div></td></tr>`).join("")}</tbody></table>` : leer("Noch keine Auszubildenden angelegt.","")}`;
+  ${l.length ? `<table class="stapel"><thead><tr><th>Name</th><th>Login (E-Mail)</th><th>Beruf / Jahr</th><th>Ausbildungsende</th><th>Einsätze</th><th>Bereits absolviert</th><th></th></tr></thead><tbody>${l.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.owner)}</td><td>${esc(p.beruf||"")}${p.jahr?" · "+esc(p.jahr)+". Jahr":""}</td><td>${zielEnde(p) ? fd(zielEnde(p)) : "–"} ${statusPille(p)}${(() => { const m = machbarkeit(p); return m && p.status !== "beendigung" && m.ampel !== "gruen" ? `<span class="pille ${m.ampel === "rot" ? "rotp" : "gelbp"}">${m.ampel === "rot" ? "nicht machbar" : "knapp"}</span>` : ""; })()}</td><td>${(p.einsaetze||[]).length}</td><td>${(() => { const a = erledigtListe(p); const g = a.filter(x => x.ganz).length, t = a.length - g; return a.length ? `${g ? g + (g === 1 ? " Station" : " Stationen") : ""}${g && t ? ", " : ""}${t ? t + " teilweise" : ""}` : "–"; })()}</td><td><div class="aktionen"><button class="zweit" data-azubi="${esc(p.id)}">Bearbeiten</button><button class="zweit" data-startstand="${esc(p.id)}">Startstand</button><button class="zweit" data-vorschau="${esc(p.id)}">Ansicht der Person</button></div></td></tr>`).join("")}</tbody></table>` : leer("Noch keine Auszubildenden angelegt.","")}`;
 };
 V.info = () => `<div class="prosa"><h2>Hinweise</h2>
   ${katalog.hinweise ? `<p>${esc(katalog.hinweise)}</p>` : ""}
@@ -371,8 +386,35 @@ function leer(a,b){ return `<div class="karte"><h3>${esc(a)}</h3><p class="klein
 /* ---------- Dialoge ---------- */
 function oeffne(h){ $("mbox").innerHTML = h; $("modal").classList.add("an"); const f = $("mbox").querySelector("input,select,textarea,button"); f && f.focus(); }
 function schliesse(){ $("modal").classList.remove("an"); $("mbox").innerHTML = ""; }
-$("modal").addEventListener("click", e => { if(e.target.id === "modal") schliesse(); });
-document.addEventListener("keydown", e => { if(e.key === "Escape") schliesse(); });
+let pflichtOffen = false;
+$("modal").addEventListener("click", e => { if(e.target.id === "modal" && !pflichtOffen) schliesse(); });
+document.addEventListener("keydown", e => { if(e.key === "Escape" && !pflichtOffen) schliesse(); });
+/* Eigenes Passwort ändern. Beim ersten Login (Startpasswort von der Ausbildungsleitung) ist das Pflicht. */
+function passwortAendern(pflicht){
+  pflichtOffen = !!pflicht;
+  oeffne(`<form id="fPw"><h2>${pflicht ? "Bitte eigenes Passwort festlegen" : "Passwort ändern"}</h2>
+  ${pflicht ? '<p class="klein">Du hast dich mit dem Startpasswort angemeldet. Bitte lege jetzt ein eigenes Passwort fest. Das Startpasswort gilt danach nicht mehr.</p>' : ""}
+  <label for="pwAlt">Bisheriges Passwort</label><input type="password" id="pwAlt" autocomplete="off" required>
+  <label for="pwN1">Neues Passwort (mindestens 10 Zeichen)</label><input type="password" id="pwN1" autocomplete="new-password" minlength="10" required>
+  <label for="pwN2">Neues Passwort wiederholen</label><input type="password" id="pwN2" autocomplete="new-password" minlength="10" required>
+  <p class="klein" id="pwF" style="color:var(--rot,#b3261e)"></p>
+  <div class="aktionen" style="margin-top:14px"><button type="submit">Passwort speichern</button>${pflicht ? '<button type="button" class="zweit" id="pwAbm">Abmelden</button>' : '<button type="button" class="zweit" id="pwZu">Abbrechen</button>'}</div></form>`);
+  if($("pwZu")) $("pwZu").onclick = schliesse;
+  if($("pwAbm")) $("pwAbm").onclick = abmelden;
+  $("fPw").onsubmit = async ev => { ev.preventDefault(); const f = $("pwF"), alt = $("pwAlt").value, n1 = $("pwN1").value, n2 = $("pwN2").value;
+    if(n1.length < 10) return f.textContent = "Das neue Passwort braucht mindestens 10 Zeichen.";
+    if(n1 !== n2) return f.textContent = "Die beiden neuen Passwörter stimmen nicht überein.";
+    if(n1 === alt) return f.textContent = "Das neue Passwort muss sich vom bisherigen unterscheiden.";
+    f.textContent = "speichere …";
+    const s0 = sitzung(); let ok = false; try{ ok = s0 && await anmelden(s0.email, alt); }catch(e){}
+    if(!ok) return f.textContent = "Das bisherige Passwort stimmt nicht.";
+    const s = sitzung();
+    try{ const r = await fetch(SB_URL+"/auth/v1/user", {method:"PUT", headers:{"apikey":SB_KEY, "Authorization":"Bearer "+s.access_token, "Content-Type":"application/json"}, body:JSON.stringify({password:n1, data:{pw_aendern:false}})});
+      if(!r.ok){ const d = await r.json().catch(() => ({})); return f.textContent = "Nicht gespeichert: " + (d.msg || d.message || d.error_description || r.status); }
+    }catch(e){ return f.textContent = "Keine Verbindung."; }
+    try{ const a = sitzung(); a.pwa = false; lager().setItem(AUTH, JSON.stringify(a)); }catch(e){}
+    pflichtOffen = false; schliesse(); toast("Neues Passwort gespeichert"); };
+}
 const optionen = (l, v, f) => l.map(x => `<option value="${esc(x.id)}" ${x.id===v?"selected":""}>${esc(f(x))}</option>`).join("");
 const fuss = del => `<div class="aktionen" style="margin-top:18px"><button type="submit">Speichern</button><button type="button" class="zweit" data-zu>Abbrechen</button>${del?'<button type="button" class="rot" data-weg style="margin-left:auto">Löschen</button>':""}</div>`;
 function loeschKnopf(fn){ const b = $("mbox").querySelector("[data-weg]"); if(!b) return; b.onclick = async () => { if(b.dataset.sicher){ if(await fn()) schliesse(); } else { b.dataset.sicher = 1; b.textContent = "Wirklich löschen?"; } }; }
@@ -469,7 +511,7 @@ async function bericht(art){
 function neuesPasswort(){ const z = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const a = new Uint32Array(12); crypto.getRandomValues(a); return [...a].map(x => z[x % z.length]).join(""); }
 function zeigePasswort(email, pw, text){
   oeffne(`<h2>Zugangsdaten</h2><p>${esc(text)}</p><div class="karte" style="background:var(--akzent-hell)"><p style="margin:0">Adresse: <b>${esc(location.origin + location.pathname)}</b></p><p style="margin:6px 0 0">E-Mail: <b>${esc(email)}</b></p><p style="margin:6px 0 0">Passwort: <b style="font-family:Consolas,monospace;font-size:18px">${esc(pw)}</b></p></div>
-  <p class="klein">Das Passwort wird nirgends gespeichert und nur jetzt angezeigt. Bitte notieren oder kopieren und persönlich weitergeben.</p>
+  <p class="klein">Das Passwort wird nirgends gespeichert und nur jetzt angezeigt. Bitte notieren oder kopieren und persönlich weitergeben. Beim ersten Anmelden muss die Person ein eigenes Passwort festlegen.</p>
   <div class="aktionen"><button id="kopie">Kopieren</button><button class="zweit" data-zu>Fertig</button></div>`);
   $("kopie").onclick = () => navigator.clipboard.writeText("Ausbildungsplan: "+location.origin+location.pathname+"\nE-Mail: "+email+"\nPasswort: "+pw).then(() => toast("Kopiert"), () => toast("Kopieren nicht möglich"));
 }
@@ -524,6 +566,7 @@ document.addEventListener("click", e => {
   if("zu" in d) return schliesse();
   if(d.wahl){ wahl = d.wahl; return render(); }
   if(d.einsatz !== undefined){ e.preventDefault(); return zeigeEinsatz(d.einsatz); }
+  if(d.vorschauende !== undefined) return vorschauEnde();
   if(!istAdmin) return;
   if(d.einsatzBearbeiten !== undefined) return bearbeiteEinsatz(d.einsatzBearbeiten);
   if(d.neuerEinsatz !== undefined) return bearbeiteEinsatz(null, d.neuerEinsatz);
@@ -531,6 +574,7 @@ document.addEventListener("click", e => {
   if(d.inhalt !== undefined) return bearbeiteInhalt(d.inhalt || null);
   if(d.azubi !== undefined) return bearbeiteAzubi(d.azubi || null);
   if(d.startstand !== undefined) return bearbeiteStartstand(d.startstand);
+  if(d.vorschau !== undefined) return vorschauStart(d.vorschau);
   if(d.bericht) return bericht(d.bericht);
 });
 document.addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.haken; if(!k || istAdmin) return; if(e.target.checked) haken[k] = 1; else delete haken[k]; hakenSpeichern(); if(!$("modal").classList.contains("an") || (location.hash||"#plan") === "#plan") render(); });

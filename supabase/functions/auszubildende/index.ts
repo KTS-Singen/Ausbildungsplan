@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
     if (eingabe.aktion === "anlegen") {
       if (String(eingabe.passwort || "").length < 10) return antwort({ fehler: "Passwort zu kurz" }, 400);
       if (await finde()) return antwort({ fehler: "Login besteht bereits", vorhanden: true }, 409);
-      const { error } = await db.auth.admin.createUser({ email, password: eingabe.passwort, email_confirm: true });
+      const { error } = await db.auth.admin.createUser({ email, password: eingabe.passwort, email_confirm: true, user_metadata: { pw_aendern: true } });
       if (error) return antwort({ fehler: error.message }, 400);
       return antwort({ ok: true });
     }
@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
       if (String(eingabe.passwort || "").length < 10) return antwort({ fehler: "Passwort zu kurz" }, 400);
       const u = await finde();
       if (!u) return antwort({ fehler: "Login nicht gefunden" }, 404);
-      const { error } = await db.auth.admin.updateUserById(u.id, { password: eingabe.passwort });
+      const { error } = await db.auth.admin.updateUserById(u.id, { password: eingabe.passwort, user_metadata: { ...(u.user_metadata || {}), pw_aendern: true } });
       if (error) return antwort({ fehler: error.message }, 400);
       return antwort({ ok: true });
     }
