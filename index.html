@@ -89,6 +89,7 @@ ol.st-lz{margin:0;padding:0;list-style:none;counter-reset:lz}ol.st-lz li{counter
 .ck-art{display:inline-block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;padding:1px 7px;border-radius:6px;margin-bottom:3px;background:var(--lila-hell);color:var(--lila)}.ck-art.ok{background:var(--gruen-hell);color:var(--gruen)}.ck-art.team{background:var(--gelb-hell);color:var(--gelb)}.ck-art.plan{background:var(--akzent-hell);color:var(--akzent)}
 .ck-leer{padding:14px 18px;margin:0;color:var(--grau);font-size:14px}.ck-leer.ok{color:var(--gruen);font-weight:700}
 .ck-k{border-top:5px solid var(--grau-hell)}.ck-k.ck-warn{border-left:1px solid var(--rand);border-top-color:var(--rot)}.ck-k.ck-warn .ck-z{color:var(--rot)}.ck-t{font-size:14px}
+.ck-reise-k{display:block;text-decoration:none;color:inherit;border-top-color:var(--gelb)}.ck-reise-k:hover{box-shadow:0 2px 10px rgba(0,0,0,.08)}.klein-spur{height:6px;margin-top:8px}.klein-spur i{top:-3px;height:12px}
 .ck-b-reise{border-top-color:var(--gelb);margin-bottom:6px}.ck-b-reise .ck-bkopf{flex-wrap:wrap;gap:8px}
 .ck-reise{display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:center;padding:16px 18px}.ck-ring{width:96px;height:96px}
 .ck-stufe{font-size:20px;font-weight:800;margin-bottom:8px}
@@ -626,7 +627,7 @@ V.cockpit = () => {
   const rot = L.filter(x => x.m && x.m.ampel === "rot").length, gelb = L.filter(x => x.m && x.m.ampel === "gelb").length, ohneZeit = L.filter(x => !x.m).length;
   const lzOk = L.reduce((a, x) => a + x.lzOk, 0), lzGes = L.reduce((a, x) => a + x.lzGes, 0);
   const kachel = (zahl, text, extra, art) => `<div class="karte ck-k ${art||""}"><div class="ck-z">${zahl}</div><div class="ck-t">${text}</div>${extra ? `<div class="klein">${extra}</div>` : ""}</div>`;
-  const tz = katalog.teamziel && katalog.teamziel.aktiv ? `<div class="karte ck-box ck-b-reise" id="ckTz"><div class="ck-bkopf"><h3>Bildungsreise <span class="klein" style="font-weight:600">· Teamziel „${esc(katalog.teamziel.titel)}“</span></h3><span class="pille extern" style="margin:0">Teamziel ${fd(katalog.teamziel.von)} – ${fd(katalog.teamziel.bis)}</span></div><div id="ckTzStand" class="ck-leer">lade Stand …</div></div>` : `<div class="karte ck-box ck-b-reise"><div class="ck-bkopf"><h3>Bildungsreise</h3><a class="knopf-link" href="#reise">Teamziel einrichten</a></div><p class="ck-leer">Kein Teamziel aktiv.</p></div>`;
+  const tz = katalog.teamziel && katalog.teamziel.aktiv ? `<a class="karte ck-k ck-reise-k" href="#reise" id="ckTz"><div id="ckTzStand"><div class="ck-z">…</div><div class="ck-t">Bildungsreise</div></div></a>` : `<a class="karte ck-k ck-reise-k" href="#reise"><div class="ck-z">–</div><div class="ck-t">Bildungsreise</div><div class="klein">Kein Teamziel aktiv</div></a>`;
   // laufende Stationen, gebündelt
   const laeuft = {}; for(const x of L) if(x.jetzt && !x.abw){ const s = station(x.jetzt.stationId) || {titel:"Station", typ:"intern"}; (laeuft[s.titel] = laeuft[s.titel] || {s, l:[]}).l.push(x); }
   const tageZw = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
@@ -648,9 +649,9 @@ V.cockpit = () => {
     ${kachel(imEinsatz, "gerade im Einsatz", abwesend ? `${abwesend} abwesend (Block, Urlaub, Fehltag)` : "niemand abwesend")}
     ${kachel(zuBest, "Einsätze zu bestätigen", "vorbei, Stand noch nicht erfasst", zuBest ? "ck-warn" : "")}
     ${kachel(lzGes ? Math.round(lzOk / lzGes * 100) + " %" : "–", "Lernziele bestätigt", lzGes ? `${lzOk} von ${lzGes} in geplanten Stationen` : "noch keine Stationen geplant")}
+    ${tz}
     ${kachel(rot + gelb, "Zeitplan kritisch", `${rot} rot, ${gelb} gelb${ohneZeit ? `, ${ohneZeit} ohne Ausbildungszeit` : ""}`, rot ? "ck-warn" : "")}
   </div>
-  ${tz}
   <h3 style="margin-top:22px">Auszubildende im Überblick</h3>
   ${L.length ? `<table class="stapel"><thead><tr><th>Name</th><th>Bereich / Jahr</th><th>Jetzt</th><th>Als Nächstes</th><th>Stationen</th><th>Lernziele</th><th>Zeitplan</th><th></th></tr></thead><tbody>
   ${L.map(x => { const s = x.jetzt && station(x.jetzt.stationId), n = x.naechst && station(x.naechst.stationId);
@@ -680,17 +681,10 @@ async function ladeCockpitTz(){
   const d = await holeTeamzielStand(); if(!$("ckTzStand")) return; if(!d){ $("ckTzStand").textContent = "Stand gerade nicht abrufbar."; return; }
   const ziel = (+t.quote || 90) / 100, pz = d.faellig ? Math.round(d.erledigt / d.faellig * 100) : 0, zp = Math.round(ziel * 100);
   const fehlt = Math.max(0, Math.ceil(ziel * d.faellig - 1e-9) - d.erledigt);
-  const q = d.faellig ? d.erledigt / d.faellig : 0, ok = d.faellig && q >= ziel, farbe = ok ? "var(--gruen)" : "var(--akzent)";
-  const stufe = !d.faellig ? "Soundcheck" : ok ? (pz >= 100 ? "Ausverkauft!" : "Mitsprache!") : pz >= 75 ? "Zugabe-Rufe" : pz >= 50 ? "Vorhang auf" : pz >= 25 ? "Einlass läuft" : "Soundcheck";
-  const R = 34, U = 2 * Math.PI * R, jahr = (+(t.bis||"").slice(0, 4) || 0) + 1;
-  const ring = `<svg viewBox="0 0 84 84" class="ck-ring" role="img" aria-label="${pz} Prozent"><circle cx="42" cy="42" r="${R}" fill="none" stroke="#e9e2ea" stroke-width="9"/><circle cx="42" cy="42" r="${R}" fill="none" stroke="${farbe}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(U * Math.min(1, q)).toFixed(1)} ${U.toFixed(1)}" transform="rotate(-90 42 42)"/><text x="42" y="47" text-anchor="middle" font-size="17" font-weight="800" fill="var(--text)">${d.faellig ? pz + "%" : "–"}</text></svg>`;
-  const wert = (z, t2, art) => `<div class="ck-wert ${art||""}"><b>${z}</b><span>${t2}</span></div>`;
-  $("ckTzStand").className = ""; $("ckTzStand").innerHTML = `<div class="ck-reise">${ring}<div class="ck-reise-mitte">
-    <div class="ck-stufe" style="color:${farbe}">${esc(stufe)}</div>
-    <div class="ck-ziel-spur"><div class="ck-ziel-voll" style="width:${Math.min(100, pz)}%;background:${farbe}"></div><i style="left:${zp}%" title="Ziel ${zp} %"></i></div>
-    <div class="ck-ziel-skala"><span>0 %</span><span style="left:${zp}%">Ziel ${zp} %</span><span>100 %</span></div>
-    <div class="ck-werte">${wert(`${d.erledigt} / ${d.faellig}`, "fällige Teilnahmen bestätigt")}${wert(d.faellig ? (fehlt ? fehlt : "✓") : "–", d.faellig ? (fehlt ? (fehlt === 1 ? "Bestätigung fehlt bis zur Mitsprache" : "Bestätigungen fehlen bis zur Mitsprache") : "Mitsprache erreicht") : "noch nichts fällig", fehlt ? "warn" : d.faellig ? "ok" : "")}${wert(d.geplant, "Teilnahmen im Zeitraum geplant")}</div></div></div>
-    <div class="ck-reise-fuss"><span>Reise findet in jedem Fall statt · Planung Q1 ${jahr} · Reise Q2/Q3 ${jahr}</span><a class="knopf-link" href="#reise">Zur Bildungsreise →</a></div>`;
+  const ok = d.faellig && fehlt === 0, farbe = ok ? "var(--gruen)" : "var(--gelb)";
+  $("ckTzStand").innerHTML = `<div class="ck-z" style="color:${d.faellig ? farbe : "inherit"}">${d.faellig ? pz + " %" : "–"}</div><div class="ck-t">Bildungsreise</div>
+    <div class="ck-ziel-spur klein-spur"><div class="ck-ziel-voll" style="width:${Math.min(100, pz)}%;background:${farbe}"></div><i style="left:${zp}%"></i></div>
+    <div class="klein" style="margin-top:6px">${d.faellig ? (ok ? "Mitsprache erreicht" : `Ziel ${zp} % · noch ${fehlt} ${fehlt === 1 ? "Bestätigung" : "Bestätigungen"}`) : "noch nichts fällig"}</div>`;
 }
 /* ---------- Teamziel: ein gemeinsames Ziel für alle, nur Summen, keine Einzelwerte ---------- */
 let tzCache = null;
