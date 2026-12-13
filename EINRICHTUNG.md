@@ -115,3 +115,7 @@ alter policy "lesen" on public.ausbildung using (id = 'katalog' or lower(owner) 
 ```
 
 Dieselbe Liste steht in `index.html` (`WEITERE_ADMINS`) und in beiden Edge Functions. Die privaten Checklisten (`ausbildung_haken`) bleiben auch für die Ausbildungsleitung gesperrt. Den Login legt der Haupt-Admin im Tool unter „Auszubildende → Ausbildungsleitung“ an.
+
+## Teamziel
+
+Die Funktion `public.teamziel_stand(p_von date, p_bis date)` (security definer) liefert nur Summen über alle Auszubildenden: fällige Einsätze im Zeitraum, davon von der Leitung bestätigte, und geplante. Einzelwerte gibt sie nie zurück. Ausführen dürfen nur angemeldete Nutzer. Ziel, Zeitraum und Quote stehen im Katalog (`teamziel`) und werden im Tool unter „Zeitpläne“ eingestellt.

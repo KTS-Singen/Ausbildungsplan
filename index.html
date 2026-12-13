@@ -64,6 +64,7 @@ ul.lz input{width:auto;margin-top:4px}
 .balken{z-index:1}
 .hk{border-left:5px solid var(--akzent)}.hk-wichtig{border-left-color:var(--rot,#b3261e)}.hk-tipp{border-left-color:var(--gruen)}.hk-info{border-left-color:var(--lila)}.hk-admin{border-left-color:var(--grau);background:#faf8f9}
 .hk h3{margin:6px 0 6px}.hk p{margin:0;white-space:pre-line}
+.team-k{background:linear-gradient(135deg,#f4eef3,#ecebf7);border-color:#ddd5e6}
 .b-intern{background:var(--akzent)}.b-extern{background:var(--lila)}.b-training{background:var(--gelb)}
 .heute{position:absolute;top:0;bottom:0;width:2px;background:var(--rot)}
 .leg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--grau);margin-top:8px}
@@ -310,6 +311,7 @@ function render(){
   let v = (location.hash||"#plan").slice(1); if(!V[v] || (v === "azubis" && !istAdmin)) v = "plan";
   for(const a of $("nav").children) a.classList.toggle("aktiv", a.dataset.tab === v);
   $("main").innerHTML = (vorschau ? `<div class="ampel gelb" style="margin-bottom:16px"><b>Vorschau: So sieht ${esc(vorschau.name||vorschau.owner)} das Tool.</b> Du siehst dieselben Seiten wie die Person. Ihre privaten Häkchen werden nicht geladen, hier ist die Checkliste deshalb leer. Was du hier anklickst, wird nicht gespeichert. <button class="zweit" data-vorschauende="1" style="margin-left:8px">Vorschau beenden</button></div>` : "") + V[v]();
+  if($("tzBox")) ladeTeamziel();
 }
 window.addEventListener("hashchange", render);
 
@@ -318,13 +320,14 @@ V.plan = () => {
   const sortiert = [...plaene].sort((a,b) => (a.name||a.owner||"").localeCompare(b.name||b.owner||"", "de"));
   if(!wahl || (wahl !== "alle" && !plaene.find(p => p.id === wahl))) wahl = sortiert[0].id;
   const auswahl = istAdmin ? `<div class="aktionen" style="margin-bottom:14px">${sortiert.map(p => `<button class="${wahl===p.id?"":"zweit"}" data-wahl="${esc(p.id)}">${esc(p.name||p.owner)}</button>`).join("")}<button class="${wahl==="alle"?"":"zweit"}" data-wahl="alle">Alle</button></div>` : "";
-  if(wahl === "alle") return `<h2>Wer ist wann wo</h2>${auswahl}${zeitleiste(sortiert.map(p => ({lb:p.name||p.owner, segs:sortE(p.einsaetze), abw:p.abwesenheiten||[]})))}`;
+  if(wahl === "alle") return `<h2>Wer ist wann wo</h2>${auswahl}${teamzielHtml()}${zeitleiste(sortiert.map(p => ({lb:p.name||p.owner, segs:sortE(p.einsaetze), abw:p.abwesenheiten||[]})))}`;
   const p = plaene.find(x => x.id === wahl); const l = sortE(p.einsaetze);
   const akt = l.find(e => e.von <= heute && heute <= e.bis) || l.find(e => e.von > heute); const s = akt && station(akt.stationId);
   const abwJetzt = (p.abwesenheiten||[]).find(x => x.von <= heute && heute <= x.bis);
   const vorher = erledigtListe(p).filter(x => x.ganz && !l.some(e => e.stationId === x.s.id)).length;
   const fertig = l.filter(e => e.bis < heute || (vorErl(p, e.stationId) && e.von <= heute)).length + vorher, alleSt = l.length + vorher;
   return `<h2>${istAdmin ? "Plan von " + esc(p.name||p.owner) : "Hallo" + (p.name ? " " + esc(p.name) : "")}</h2>${auswahl}${istAdmin ? `<p style="margin:-4px 0 14px"><button class="zweit" data-vorschau="${esc(p.id)}">So sieht ${esc(p.name||p.owner)} das Tool</button></p>` : ""}
+  ${teamzielHtml()}
   ${abwJetzt ? `<div class="karte hk hk-info" style="margin-bottom:12px"><b>${istAdmin ? "Gerade" : "Du bist gerade"}: ${esc(ABW[abwJetzt.art])}</b>${abwJetzt.notiz ? " · " + esc(abwJetzt.notiz) : ""} · ${fd(abwJetzt.von)} bis ${fd(abwJetzt.bis)}</div>` : ""}
   <div class="held"><div class="naechste">${akt ? `<div class="k">${akt.von <= heute ? "Aktuell" : "Als Nächstes"}</div><div class="t">${esc(s?.titel||"Station")}</div>
     <dl><dt>Wann</dt><dd>${fd(akt.von)} bis ${fd(akt.bis)}</dd><dt>Wo</dt><dd>${esc(akt.ort||s?.ort||"–")}</dd><dt>Ansprechpartner</dt><dd>${esc(s?.ansprech||"–")}</dd>${akt.hinweis?`<dt>Hinweis</dt><dd>${esc(akt.hinweis)}</dd>`:""}</dl>
@@ -479,6 +482,47 @@ function bearbeiteEinsatz(eid, pid){
     if(await speicherePlan(p)) schliesse(); else p.einsaetze = alt; };
   loeschKnopf(async () => { const alt = p.einsaetze; p.einsaetze = alt.filter(x => x.id !== eid); if(await speicherePlan(p)) return true; p.einsaetze = alt; return false; });
 }
+/* ---------- Teamziel: ein gemeinsames Ziel für alle, nur Summen, keine Einzelwerte ---------- */
+let tzCache = null;
+function teamzielHtml(){
+  const t = katalog.teamziel;
+  if(!t || !t.aktiv) return istAdmin ? `<div class="karte team-k" style="margin-bottom:14px"><b>Teamziel</b> <span class="klein">Noch kein gemeinsames Ziel eingerichtet.</span> <button class="zweit" data-teamziel="1" style="margin-left:8px">Teamziel einrichten</button></div>` : "";
+  return `<div class="karte team-k" style="margin-bottom:14px" id="tzBox"><div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap"><span class="pille extern">Teamziel ${fd(t.von)} – ${fd(t.bis)}</span><h3 style="margin:0">${esc(t.titel)}</h3>${istAdmin ? '<button class="zweit" data-teamziel="1" style="margin-left:auto">Bearbeiten</button>' : ""}</div>
+    ${t.text ? `<p class="klein" style="margin:6px 0 0">${esc(t.text)}</p>` : ""}<div id="tzStand" class="klein" style="margin-top:10px">lade Stand …</div></div>`;
+}
+async function ladeTeamziel(){
+  const t = katalog.teamziel; const el = $("tzStand"); if(!t || !el) return;
+  let d = tzCache && tzCache.key === t.von + t.bis && Date.now() - tzCache.zeit < 60000 ? tzCache.d : null;
+  if(!d){
+    if(!serverAktiv){ const f = [], g = []; for(const p of plaene) if(p.status !== "beendigung") for(const e of (p.einsaetze||[])) if(e.bis >= t.von && e.bis <= t.bis){ g.push(e); if(e.bis <= heute) f.push([p, e]); }
+      d = {faellig:f.length, erledigt:f.filter(([p, e]) => (p.erledigt||{})["s:" + e.stationId]).length, geplant:g.length}; }
+    else { try{ const r = await sb("rpc/teamziel_stand", {method:"POST", body:JSON.stringify({p_von:t.von, p_bis:t.bis})}); if(!r.ok) throw 0; d = await r.json(); }catch(e){ if($("tzStand")) $("tzStand").textContent = "Stand gerade nicht abrufbar."; return; } }
+    tzCache = {key:t.von + t.bis, zeit:Date.now(), d};
+  }
+  const q = d.faellig ? d.erledigt / d.faellig : 0, ziel = (+t.quote || 90) / 100, ende = heute > t.bis;
+  const st = !d.faellig ? "Noch keine Station fällig. Der Stand erscheint, sobald die ersten Einsätze vorbei sind."
+    : ende ? (q >= ziel ? "Geschafft! Das Teamziel ist erreicht." : "Der Zeitraum ist vorbei, die Quote wurde nicht erreicht.")
+    : q >= ziel ? "Ihr liegt auf Kurs. Weiter so!" : "Noch nicht auf Kurs. Gemeinsam schafft ihr das.";
+  if($("tzStand")) $("tzStand").innerHTML = `<div style="position:relative;margin:4px 0 8px">${balken(q, q >= ziel ? "var(--gruen)" : "var(--lila)")}<div title="Ziel ${Math.round(ziel*100)} %" style="position:absolute;top:-3px;left:${Math.round(ziel*100)}%;width:2px;height:14px;background:var(--text)"></div></div>
+    <b style="color:var(--text)">${Math.round(q*100)} %</b> der bisher fälligen Stationen sind bestätigt erledigt (${d.erledigt} von ${d.faellig}), Ziel ${Math.round(ziel*100)} %. ${st}
+    <br>Gezählt werden alle Auszubildenden zusammen. Einzelne Werte zeigt das Teamziel nicht.${t.budget ? " Budget: " + esc(t.budget) + "." : ""}`;
+}
+function bearbeiteTeamziel(){
+  const j = new Date().getFullYear(), t = katalog.teamziel || {aktiv:true, titel:"Gemeinsamer Ausflug", von:j + "-01-01", bis:j + "-12-31", quote:90, budget:"", text:"Wenn ihr zusammen das Ziel erreicht, organisieren wir einen gemeinsamen Ausflug."};
+  oeffne(`<form id="f"><h2>Teamziel</h2>
+  <p class="klein">Ein Ziel für alle Auszubildenden zusammen. Gezählt werden die Stationen, deren Einsatz im Zeitraum endet und schon vorbei ist, und davon die, die die Ausbildungsleitung als erledigt bestätigt hat. Wer vorzeitig geht, zählt nicht mit. Abwesenheiten verschieben die Einsätze und zählen deshalb nicht gegen das Team. Niemand sieht Einzelwerte.</p>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="fTa" ${t.aktiv ? "checked" : ""} style="width:auto"> Teamziel anzeigen</label>
+  <label for="fTt">Ziel (was gibt es)</label><input id="fTt" required value="${esc(t.titel)}">
+  <label for="fTx">Text für die Auszubildenden</label><textarea id="fTx">${esc(t.text||"")}</textarea>
+  <div class="zwei"><div><label for="fTv">Zeitraum von</label><input type="date" id="fTv" required value="${esc(t.von)}"></div><div><label for="fTb">bis</label><input type="date" id="fTb" required value="${esc(t.bis)}"></div></div>
+  <div class="zwei"><div><label for="fTq">Quote in %</label><input type="number" id="fTq" min="50" max="100" value="${esc(t.quote||90)}"></div><div><label for="fTg">Budget (Anzeige, optional)</label><input id="fTg" value="${esc(t.budget||"")}" placeholder="z. B. bis 110 € pro Person"></div></div>
+  ${fuss(false)}</form>`);
+  $("f").onsubmit = async ev => { ev.preventDefault(); const alt = katalog.teamziel;
+    katalog.teamziel = {aktiv:$("fTa").checked, titel:$("fTt").value.trim(), text:$("fTx").value.trim(), von:$("fTv").value, bis:$("fTb").value, quote:+$("fTq").value || 90, budget:$("fTg").value.trim()};
+    if(katalog.teamziel.bis < katalog.teamziel.von){ katalog.teamziel = alt; return toast("„Bis“ liegt vor „Von“"); }
+    tzCache = null; if(await speichereKatalog()) schliesse(); else katalog.teamziel = alt; };
+}
+
 /* ---------- Abwesenheiten: Blockunterricht, Urlaub, Fehltage ---------- */
 const ABW = {block:"Blockunterricht", urlaub:"Urlaub", fehltag:"Fehltag"};
 // Arbeitstag = Montag bis Freitag und nicht abwesend
@@ -713,6 +757,7 @@ document.addEventListener("click", e => {
   if(d.station !== undefined) return bearbeiteStation(d.station || null);
   if(d.inhalt !== undefined) return bearbeiteInhalt(d.inhalt || null);
   if(d.hinweis !== undefined) return bearbeiteHinweis(d.hinweis || null);
+  if(d.teamziel !== undefined) return bearbeiteTeamziel();
   if(d.azubi !== undefined) return bearbeiteAzubi(d.azubi || null);
   if(d.startstand !== undefined) return bearbeiteStartstand(d.startstand);
   if(d.leitung){ return (async () => { const pw = neuesPasswort(); const z = await zugang(d.leitung, {email:d.mail, passwort:pw});
