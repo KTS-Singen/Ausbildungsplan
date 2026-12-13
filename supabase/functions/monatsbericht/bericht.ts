@@ -31,7 +31,7 @@ type Status = { text: string; farbe: RGB; grund: RGB; fertig: boolean; laeuft?: 
 export async function baueBericht(katalog: Katalog, plaene: Plan[], stichtag: string): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(sauber("Ausbildungsplan – Monatsübersicht " + fd(stichtag)));
-  pdf.setAuthor("KTS Singen · Ausbildungsplan");
+  pdf.setAuthor("KTS Ausbildungsplan");
   const f = await pdf.embedFont(StandardFonts.Helvetica), fb = await pdf.embedFont(StandardFonts.HelveticaBold);
   const B = 595.28, H = 841.89, R = 42, INNEN = B - 2 * R;
   const monat = new Date(stichtag + "T12:00:00Z").toLocaleDateString("de-DE", { month: "long", year: "numeric", timeZone: "Europe/Berlin" });
@@ -78,7 +78,7 @@ export async function baueBericht(katalog: Katalog, plaene: Plan[], stichtag: st
   const kopf = (unterzeile: string) => {
     page.drawRectangle({ x: 0, y: H - 62, width: B, height: 62, color: C.text });
     page.drawRectangle({ x: 0, y: H - 65, width: B, height: 3, color: C.gold });
-    zeichne("KTS Singen · Ausbildungsplan", R, H - 32, { font: fb, g: 15, farbe: C.weiss });
+    zeichne("KTS Ausbildungsplan", R, H - 32, { font: fb, g: 15, farbe: C.weiss });
     zeichne(unterzeile, R, H - 49, { g: 9, farbe: C.gold });
     const st = "Stand " + fd(stichtag); zeichne(st, B - R - w(st, f, 9), H - 32, { g: 9, farbe: hex("#dddddd") });
     y = H - 95;
