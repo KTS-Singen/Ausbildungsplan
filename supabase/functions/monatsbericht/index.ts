@@ -32,7 +32,7 @@ async function versenden(pdf: Uint8Array, stichtag: string, dateiname: string, a
     body: JSON.stringify({
       from: von, to: an, reply_to: ADMIN_EMAIL,
       subject: `${test ? "TEST · " : ""}Ausbildungsplan: Monatsübersicht ${monat}`,
-      text: `Guten Tag,\n\nim Anhang die automatische Monatsübersicht des KTS-Ausbildungsplans, Stand ${stichtag.split("-").reverse().join(".")}.\nEnthalten sind Einsätze und Startstand je Auszubildender. Die persönlichen Checklisten sind nicht enthalten.\n\nRückfragen bitte an ${ADMIN_EMAIL}.`,
+      text: `Guten Tag,\n\nim Anhang die automatische Monatsübersicht des KTS-Ausbildungsplans, Stand ${stichtag.split("-").reverse().join(".")}.\nEnthalten sind Einsätze und der von der Ausbildungsleitung bestätigte Stand je Auszubildender. Die persönlichen Checklisten sind nicht enthalten.\n\nRückfragen bitte an ${ADMIN_EMAIL}.`,
       attachments: [{ filename: dateiname, content: encodeBase64(pdf) }],
     }),
   });

@@ -101,7 +101,7 @@ export async function baueBericht(katalog: Katalog, plaene: Plan[], stichtag: st
     if (fertig) return { text: "abgeschlossen", farbe: C.gruen, grund: C.gruenHell, fertig: true, e: fertig };
     const kommt = l.find((e) => e.von > stichtag);
     const er = p?.erledigt || {};
-    if (er["s:" + s.id]) return { text: "vor Start absolviert", farbe: C.gruen, grund: C.gruenHell, fertig: true, e: kommt };
+    if (er["s:" + s.id]) return { text: "bestätigt erledigt", farbe: C.gruen, grund: C.gruenHell, fertig: true, e: kommt };
     if (kommt) return { text: "geplant", farbe: C.lila, grund: C.lilaHell, fertig: false, e: kommt };
     const n = (s.lz || []).filter((z) => er["z:" + s.id + ":" + z]).length;
     if (n) return { text: `teilweise (${n}/${(s.lz || []).length} Lernziele)`, farbe: C.gelb, grund: C.gelbHell, fertig: false };
@@ -146,7 +146,7 @@ export async function baueBericht(katalog: Katalog, plaene: Plan[], stichtag: st
   kopf(titelUebersicht);
   zeichne("Übersicht aller Auszubildenden", R, y - 16, { font: fb, g: 19 });
   y -= 32;
-  for (const z of umbruch("Stand der Einsätze, Hospitanzen und Trainings je Person. Enthalten sind nur Plandaten und der von der Ausbildungsleitung eingetragene Startstand. Die persönlichen Checklisten der Auszubildenden sind nicht enthalten.", f, 9, INNEN)) { zeichne(z, R, y - 9, { g: 9, farbe: C.grau }); y -= 13; }
+  for (const z of umbruch("Stand der Einsätze, Hospitanzen und Trainings je Person. Enthalten sind nur Plandaten und der von der Ausbildungsleitung bestätigte Stand. Die persönlichen Checklisten der Auszubildenden sind nicht enthalten.", f, 9, INNEN)) { zeichne(z, R, y - 9, { g: 9, farbe: C.grau }); y -= 13; }
   y -= 10;
 
   const sortiert = [...plaene].sort((a, b) => (a.name || a.owner).localeCompare(b.name || b.owner, "de"));
@@ -216,7 +216,7 @@ export async function baueBericht(katalog: Katalog, plaene: Plan[], stichtag: st
   });
   page.drawRectangle({ x: R, y, width: INNEN, height: 0.8, color: C.linie });
   y -= 16;
-  zeichne("Gezählt werden abgeschlossene und vor dem Start absolvierte Stationen je Bereich. Details je Person auf den folgenden Seiten.", R, y - 8, { g: 7.5, farbe: C.grau });
+  zeichne("Gezählt werden abgeschlossene und von der Ausbildungsleitung als erledigt bestätigte Stationen je Bereich. Details je Person auf den folgenden Seiten.", R, y - 8, { g: 7.5, farbe: C.grau });
 
   /* ---------------- je Person eine Seite ---------------- */
   const personen: (Plan | null)[] = sortiert.length ? sortiert : [null];
