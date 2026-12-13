@@ -81,7 +81,7 @@ ul.lz input{width:auto;margin-top:4px}
 <div id="modal"><div class="box" id="mbox"></div></div>
 <div id="login"><form class="box" id="loginForm">
  <h3 style="font-size:19px">KTS Singen · Ausbildungsplan</h3>
- <p class="klein" style="margin:0 0 6px">Bitte mit deinen Zugangsdaten anmelden. Die Anmeldung gilt nur, solange dieses Browserfenster offen ist. Nach 20 Minuten ohne Aktivität wirst du automatisch abgemeldet. An gemeinsam genutzten Rechnern das Passwort bitte nicht im Browser speichern lassen und am Ende auf „Abmelden“ klicken.</p>
+ <p class="klein" style="margin:0 0 6px">Bitte mit deinen Zugangsdaten anmelden. Die Anmeldung gilt nur, solange dieses Browserfenster offen ist. Nach 10 Minuten ohne Aktivität wirst du automatisch abgemeldet. An gemeinsam genutzten Rechnern das Passwort bitte nicht im Browser speichern lassen und am Ende auf „Abmelden“ klicken.</p>
  <label for="lMail">E-Mail</label><input type="email" id="lMail" autocomplete="off" required>
  <label for="lPw">Passwort</label><input type="password" id="lPw" autocomplete="off" required>
  <p id="lFehler" style="color:var(--rot);font-size:14px;min-height:20px;margin:8px 0"></p>
@@ -161,8 +161,8 @@ async function erneuern(){
     if(!r.ok) return false; sitzungSpeichern(await r.json()); return true; }catch(e){ return false; }
 }
 function abmelden(){ try{ sessionStorage.clear(); localStorage.removeItem(AUTH); }catch(e){} location.reload(); }
-/* Automatisch abmelden nach 20 Minuten ohne Aktivität */
-const LEERLAUF = 20 * 60 * 1000; let zuletzt = Date.now();
+/* Automatisch abmelden nach 10 Minuten ohne Aktivität */
+const LEERLAUF = 10 * 60 * 1000; let zuletzt = Date.now();
 ["click","keydown","mousemove","touchstart","scroll"].forEach(ev => document.addEventListener(ev, () => { zuletzt = Date.now(); }, {passive:true}));
 setInterval(() => { if(serverAktiv && sitzung() && Date.now() - zuletzt > LEERLAUF) abmelden(); }, 30000);
 async function sb(pfad, opt){
