@@ -57,6 +57,13 @@ ul.lz input{width:auto;margin-top:4px}
 .zeile .lb{font-size:14px;padding-right:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .spur{position:relative;height:30px}
 .balken{position:absolute;top:3px;height:24px;border-radius:6px;font-size:12px;font-weight:700;padding:3px 6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;border:0;min-height:0;color:#fff}
+.abw{position:absolute;top:0;bottom:0;border-radius:3px;pointer-events:auto;z-index:0}
+.abw-block,.leg i.abw-block{background:repeating-linear-gradient(135deg,#c9d6e8 0 6px,#e4ebf5 6px 12px)}
+.abw-urlaub,.leg i.abw-urlaub{background:repeating-linear-gradient(135deg,#cfe6cf 0 6px,#e8f3e8 6px 12px)}
+.abw-fehltag,.leg i.abw-fehltag{background:repeating-linear-gradient(135deg,#e3dbe1 0 6px,#f1ecef 6px 12px)}
+.balken{z-index:1}
+.hk{border-left:5px solid var(--akzent)}.hk-wichtig{border-left-color:var(--rot,#b3261e)}.hk-tipp{border-left-color:var(--gruen)}.hk-info{border-left-color:var(--lila)}.hk-admin{border-left-color:var(--grau);background:#faf8f9}
+.hk h3{margin:6px 0 6px}.hk p{margin:0;white-space:pre-line}
 .b-intern{background:var(--akzent)}.b-extern{background:var(--lila)}.b-training{background:var(--gelb)}
 .heute{position:absolute;top:0;bottom:0;width:2px;background:var(--rot)}
 .leg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--grau);margin-top:8px}
@@ -311,12 +318,14 @@ V.plan = () => {
   const sortiert = [...plaene].sort((a,b) => (a.name||a.owner||"").localeCompare(b.name||b.owner||"", "de"));
   if(!wahl || (wahl !== "alle" && !plaene.find(p => p.id === wahl))) wahl = sortiert[0].id;
   const auswahl = istAdmin ? `<div class="aktionen" style="margin-bottom:14px">${sortiert.map(p => `<button class="${wahl===p.id?"":"zweit"}" data-wahl="${esc(p.id)}">${esc(p.name||p.owner)}</button>`).join("")}<button class="${wahl==="alle"?"":"zweit"}" data-wahl="alle">Alle</button></div>` : "";
-  if(wahl === "alle") return `<h2>Wer ist wann wo</h2>${auswahl}${zeitleiste(sortiert.map(p => ({lb:p.name||p.owner, segs:sortE(p.einsaetze)})))}`;
+  if(wahl === "alle") return `<h2>Wer ist wann wo</h2>${auswahl}${zeitleiste(sortiert.map(p => ({lb:p.name||p.owner, segs:sortE(p.einsaetze), abw:p.abwesenheiten||[]})))}`;
   const p = plaene.find(x => x.id === wahl); const l = sortE(p.einsaetze);
   const akt = l.find(e => e.von <= heute && heute <= e.bis) || l.find(e => e.von > heute); const s = akt && station(akt.stationId);
+  const abwJetzt = (p.abwesenheiten||[]).find(x => x.von <= heute && heute <= x.bis);
   const vorher = erledigtListe(p).filter(x => x.ganz && !l.some(e => e.stationId === x.s.id)).length;
   const fertig = l.filter(e => e.bis < heute || (vorErl(p, e.stationId) && e.von <= heute)).length + vorher, alleSt = l.length + vorher;
   return `<h2>${istAdmin ? "Plan von " + esc(p.name||p.owner) : "Hallo" + (p.name ? " " + esc(p.name) : "")}</h2>${auswahl}${istAdmin ? `<p style="margin:-4px 0 14px"><button class="zweit" data-vorschau="${esc(p.id)}">So sieht ${esc(p.name||p.owner)} das Tool</button></p>` : ""}
+  ${abwJetzt ? `<div class="karte hk hk-info" style="margin-bottom:12px"><b>${istAdmin ? "Gerade" : "Du bist gerade"}: ${esc(ABW[abwJetzt.art])}</b>${abwJetzt.notiz ? " · " + esc(abwJetzt.notiz) : ""} · ${fd(abwJetzt.von)} bis ${fd(abwJetzt.bis)}</div>` : ""}
   <div class="held"><div class="naechste">${akt ? `<div class="k">${akt.von <= heute ? "Aktuell" : "Als Nächstes"}</div><div class="t">${esc(s?.titel||"Station")}</div>
     <dl><dt>Wann</dt><dd>${fd(akt.von)} bis ${fd(akt.bis)}</dd><dt>Wo</dt><dd>${esc(akt.ort||s?.ort||"–")}</dd><dt>Ansprechpartner</dt><dd>${esc(s?.ansprech||"–")}</dd>${akt.hinweis?`<dt>Hinweis</dt><dd>${esc(akt.hinweis)}</dd>`:""}</dl>
     <p style="margin:14px 0 0"><button data-einsatz="${esc(akt.id)}">Lernziele und Vorbereitung</button></p>` : `<div class="t">Kein weiterer Einsatz geplant</div>`}</div>
@@ -327,8 +336,9 @@ V.plan = () => {
    ${zielEnde(p) ? `<p class="klein" style="margin-top:14px">Ausbildungsende: <b>${fd(zielEnde(p))}</b> ${statusPille(p)}</p>` : ""}
    ${istAdmin && (zielEnde(p) || (p.status && p.status !== "regulaer")) ? machbarkeitHtml(p) : ""}
    ${istAdmin && p.notiz ? `<p class="klein">Notiz: ${esc(p.notiz)}</p>` : ""}
-   ${istAdmin ? `<div class="aktionen" style="margin-top:16px"><button data-neuer-einsatz="${esc(p.id)}">Einsatz planen</button><button class="zweit" data-standardplan="${esc(p.id)}">Standardplan erzeugen</button><button class="zweit" data-verschieben="${esc(p.id)}">Plan verschieben</button><button class="zweit" data-startstand="${esc(p.id)}">Stand erfassen</button></div>` : ""}</div></div>
-  ${zeitleiste(l.map(e => ({lb:station(e.stationId)?.titel||"?", segs:[e]})))}
+   ${istAdmin ? `<div class="aktionen" style="margin-top:16px"><button data-neuer-einsatz="${esc(p.id)}">Einsatz planen</button><button class="zweit" data-standardplan="${esc(p.id)}">Standardplan erzeugen</button><button class="zweit" data-abw-neu="${esc(p.id)}">Abwesenheit eintragen</button><button class="zweit" data-verschieben="${esc(p.id)}">Plan verschieben</button><button class="zweit" data-startstand="${esc(p.id)}">Stand erfassen</button></div>` : ""}</div></div>
+  ${zeitleiste([...(l.length ? [] : [{lb:"Einsätze", segs:[]}]), ...l.map(e => ({lb:station(e.stationId)?.titel||"?", segs:[e]}))].map(z => ({...z, abw:p.abwesenheiten||[]})))}
+  ${abwesenheitenHtml(p)}
   ${(() => { const a = erledigtListe(p); return a.length ? `<h3 style="margin-top:22px">Erledigt (von der Ausbildungsleitung bestätigt)</h3><p class="klein" style="margin-top:0">Eingetragen von der Ausbildungsleitung, zum Beispiel nach einem Feedbackgespräch oder für Stationen vor dem Start dieses Plans.</p>
     <div class="raster">${a.map(x => `<div class="karte"><span class="pille ok">${x.ganz ? "komplett" : x.z.length + " von " + x.gesamt + " Lernzielen"}</span><h3>${esc(x.s.titel)}</h3>${x.ganz ? "" : `<ul class="lz">${x.z.map(z => `<li>✓ <span>${esc(z)}</span></li>`).join("")}</ul>`}</div>`).join("")}</div>` : ""; })()}
   ${l.length ? `<h3 style="margin-top:22px">Alle Einsätze</h3><table class="stapel"><thead><tr><th>Station</th><th>Zeitraum</th><th>Ort</th><th>Status</th>${istAdmin ? "" : "<th>Checkliste</th>"}</tr></thead><tbody>${l.map(e => { const s = station(e.stationId); const st = e.bis < heute ? ["abgeschlossen","grau"] : e.von <= heute ? ["läuft","ok"] : ["geplant","intern"];
@@ -338,15 +348,16 @@ function balken(q, farbe){ return `<div style="height:8px;background:var(--grau-
 function zeitleiste(zeilen){
   zeilen = zeilen.map(z => ({...z, segs:z.segs.filter(e => e.von && e.bis)}));
   const alle = zeilen.flatMap(z => z.segs);
-  let a = pd(alle.reduce((m,e) => e.von < m ? e.von : m, heute)), b = pd(alle.reduce((m,e) => e.bis > m ? e.bis : m, heute));
+  const alleA = [...alle, ...zeilen.flatMap(z => (z.abw||[]).filter(x => x.von && x.bis))];
+  let a = pd(alleA.reduce((m,e) => e.von < m ? e.von : m, heute)), b = pd(alleA.reduce((m,e) => e.bis > m ? e.bis : m, heute));
   a = new Date(a.getFullYear(), a.getMonth(), 1); b = new Date(b.getFullYear(), b.getMonth()+1, 1);
   if((b-a)/864e5 < 180) b = new Date(a.getFullYear(), a.getMonth()+6, 1);
   const span = b-a, pc = d => Math.max(0, Math.min(100, (d-a)/span*100));
   const ms = []; for(let d = new Date(a); d < b; d = new Date(d.getFullYear(), d.getMonth()+1, 1)) ms.push(d);
   return `<div class="zl"><div class="zlin"><div class="monate" style="grid-template-columns:${ms.map(m => (((new Date(m.getFullYear(),m.getMonth()+1,1))-m)/span*100).toFixed(3)+"%").join(" ")}">${ms.map((m,i) => `<span>${m.toLocaleDateString("de-DE",{month:"short"})}${m.getMonth()===0||i===0?" "+String(m.getFullYear()).slice(2):""}</span>`).join("")}</div>
-  ${zeilen.map(z => `<div class="zeile"><div class="lb" title="${esc(z.lb)}">${esc(z.lb)}</div><div class="spur"><div class="heute" style="left:${pc(pd(heute))}%"></div>${z.segs.map(e => { const s = station(e.stationId); const l = pc(pd(e.von)), r = pc(new Date(pd(e.bis).getTime()+864e5));
+  ${zeilen.map(z => `<div class="zeile"><div class="lb" title="${esc(z.lb)}">${esc(z.lb)}</div><div class="spur"><div class="heute" style="left:${pc(pd(heute))}%"></div>${(z.abw||[]).filter(x => x.von && x.bis).map(x => { const l = pc(pd(x.von)), r = pc(new Date(pd(x.bis).getTime()+864e5)); return r > l ? `<div class="abw abw-${esc(x.art)}" style="left:${l}%;width:${r-l}%" title="${esc(ABW[x.art]+(x.notiz?": "+x.notiz:"")+" "+fd(x.von)+"–"+fd(x.bis))}"></div>` : ""; }).join("")}${z.segs.map(e => { const s = station(e.stationId); const l = pc(pd(e.von)), r = pc(new Date(pd(e.bis).getTime()+864e5));
     return `<button class="balken b-${esc(s?.typ||"intern")}" style="left:${l}%;width:${Math.max(.8,r-l)}%" data-einsatz="${esc(e.id)}" title="${esc((s?.titel||"")+" "+fd(e.von)+"–"+fd(e.bis))}">${esc(s?.kurz||s?.titel||"")}</button>`; }).join("")}</div></div>`).join("")}
-  </div><div class="leg"><span><i class="b-intern"></i>Im Haus</span><span><i class="b-extern"></i>Extern</span><span><i class="b-training"></i>Training</span><span><i style="background:var(--rot);width:3px"></i>Heute</span></div></div>`;
+  </div><div class="leg"><span><i class="b-intern"></i>Im Haus</span><span><i class="b-extern"></i>Extern</span><span><i class="b-training"></i>Training</span>${zeilen.some(z => (z.abw||[]).length) ? Object.entries(ABW).map(([k,v]) => `<span><i class="abw-${k}"></i>${v}</span>`).join("") : ""}<span><i style="background:var(--rot);width:3px"></i>Heute</span></div></div>`;
 }
 V.stationen = () => {
   const l = stationen();
@@ -378,12 +389,32 @@ V.azubis = () => {
   ${!serverAktiv || mail.toLowerCase() === ADMIN_EMAIL.toLowerCase() ? `<div class="karte" style="margin-top:22px"><h3>Ausbildungsleitung</h3><p class="klein">Diese Zugänge haben dieselben Rechte wie du: Pläne, Stationen, Lerninhalte und Auszubildende anlegen, ändern und löschen. Private Checklisten der Auszubildenden sehen auch sie nicht. Beim ersten Anmelden muss ein eigenes Passwort festgelegt werden.</p>
     ${WEITERE_ADMINS.map(a => `<div class="aktionen" style="align-items:center;margin-top:8px"><b>${esc(a)}</b><button class="zweit" data-leitung="anlegen" data-mail="${esc(a)}">Login anlegen</button><button class="zweit" data-leitung="passwort" data-mail="${esc(a)}">Neues Passwort vergeben</button></div>`).join("")}</div>` : ""}`;
 };
-V.info = () => `<div class="prosa"><h2>Hinweise</h2>
-  ${katalog.hinweise ? `<p>${esc(katalog.hinweise)}</p>` : ""}
-  <p>Hier siehst du deinen Ausbildungsplan: wann du in welcher Abteilung bist, wo du dich meldest und was du dort lernen sollst. Externe Hospitanzen und Trainings kommen nach und nach dazu.</p>
-  <p>Die Lernziele je Station sind Orientierung für dich und die Abteilung. Bewertet wird hier nichts. Deinen Ausbildungsnachweis (Berichtsheft) führst du wie gewohnt weiter.</p>
-  <p>Für Veranstaltungskaufleute gilt ab 1. August 2027 eine neue Ausbildungsordnung. Wichtig: Teil 2 der Abschlussprüfung enthält dann eine Gesprächssimulation. Das Training Gesprächsführung bereitet genau darauf vor.</p>
-  ${istAdmin ? `<p class="klein">Admin-Hinweis: Rechte prüft die Datenbank. Auszubildende können nur lesen, und nur den eigenen Plan. Logins legst du unter „Auszubildende“ an.</p>` : ""}</div>`;
+const HART = {info:"Information", wichtig:"Wichtig", tipp:"Tipp", admin:"Nur für Admin"};
+const HINWEISE_START = [
+  {id:"h1", art:"info", titel:"Wozu dieses Tool", text:"Hier siehst du deinen Ausbildungsplan: wann du in welcher Abteilung bist, wo du dich meldest und was du dort lernen sollst. Externe Hospitanzen und Trainings kommen nach und nach dazu."},
+  {id:"h2", art:"tipp", titel:"Lernziele und Berichtsheft", text:"Die Lernziele je Station sind Orientierung für dich und die Abteilung. Bewertet wird hier nichts. Deinen Ausbildungsnachweis (Berichtsheft) führst du wie gewohnt weiter."},
+  {id:"h3", art:"wichtig", titel:"Neue Ausbildungsordnung ab 1. August 2027", text:"Für Veranstaltungskaufleute gilt ab 1. August 2027 eine neue Ausbildungsordnung. Teil 2 der Abschlussprüfung enthält dann eine Gesprächssimulation. Das Training Gesprächsführung bereitet genau darauf vor."},
+  {id:"h4", art:"info", titel:"Deine Checkliste ist privat", text:"Deine Häkchen bei Lernzielen und Lerninhalten siehst nur du. Was die Ausbildungsleitung als erledigt bestätigt, steht in deinem Plan unter „Erledigt“."},
+  {id:"h5", art:"admin", titel:"Rechte", text:"Rechte prüft die Datenbank. Auszubildende können nur lesen, und nur den eigenen Plan. Logins legst du unter „Auszubildende“ an."},
+];
+const hinweisListe = () => { if(Array.isArray(katalog.hinweisKarten)) return katalog.hinweisKarten;
+  const l = JSON.parse(JSON.stringify(HINWEISE_START)); if(katalog.hinweise) l.unshift({id:"h0", art:"info", titel:"Hinweis", text:katalog.hinweise}); return l; };
+V.info = () => { const l = hinweisListe().filter(h => istAdmin || h.art !== "admin");
+  return `<div class="kopf"><h2>Hinweise</h2>${istAdmin ? '<button data-hinweis="">Hinweis hinzufügen</button>' : ""}</div>
+  ${l.length ? `<div class="raster">${l.map(h => `<div class="karte hk hk-${esc(h.art)}"><span class="pille ${h.art === "wichtig" ? "rotp" : h.art === "tipp" ? "ok" : h.art === "admin" ? "grau" : "extern"}">${esc(HART[h.art]||"Hinweis")}</span><h3>${esc(h.titel)}</h3><p>${esc(h.text)}</p>${istAdmin ? `<p style="margin:12px 0 0"><button class="zweit" data-hinweis="${esc(h.id)}">Bearbeiten</button></p>` : ""}</div>`).join("")}</div>` : leer("Noch keine Hinweise.", "")}`; };
+function bearbeiteHinweis(id){
+  const l = hinweisListe(); const h = id ? l.find(x => x.id === id) : {art:"info", titel:"", text:""}; if(!h) return;
+  oeffne(`<form id="f"><h2>${id ? "Hinweis bearbeiten" : "Hinweis hinzufügen"}</h2>
+  <div class="zwei"><div><label for="fHt">Überschrift</label><input id="fHt" required value="${esc(h.titel)}"></div><div><label for="fHa">Art</label><select id="fHa">${Object.entries(HART).map(([k,v]) => `<option value="${k}" ${h.art===k?"selected":""}>${v}</option>`).join("")}</select></div></div>
+  <label for="fHx">Text</label><textarea id="fHx" rows="6" required>${esc(h.text)}</textarea>
+  <label for="fHr">Position (1 = ganz vorn)</label><input type="number" id="fHr" min="1" max="${l.length + (id ? 0 : 1)}" value="${id ? l.indexOf(h) + 1 : l.length + 1}">
+  <p class="klein">„Nur für Admin“ sehen die Auszubildenden nicht.</p>${fuss(!!id)}</form>`);
+  $("f").onsubmit = async ev => { ev.preventDefault(); const alt = katalog.hinweisKarten;
+    const n = {id:id || neueId(), art:$("fHa").value, titel:$("fHt").value.trim(), text:$("fHx").value.trim()};
+    const rest = l.filter(x => x.id !== id); rest.splice(Math.max(0, Math.min(rest.length, (+$("fHr").value || 1) - 1)), 0, n);
+    katalog.hinweisKarten = rest; if(await speichereKatalog()) schliesse(); else katalog.hinweisKarten = alt; };
+  loeschKnopf(async () => { const alt = katalog.hinweisKarten; katalog.hinweisKarten = l.filter(x => x.id !== id); if(await speichereKatalog()) return true; katalog.hinweisKarten = alt; return false; });
+}
 function leer(a,b){ return `<div class="karte"><h3>${esc(a)}</h3><p class="klein" style="margin:0">${esc(b)}</p></div>`; }
 
 /* ---------- Dialoge ---------- */
@@ -448,6 +479,66 @@ function bearbeiteEinsatz(eid, pid){
     if(await speicherePlan(p)) schliesse(); else p.einsaetze = alt; };
   loeschKnopf(async () => { const alt = p.einsaetze; p.einsaetze = alt.filter(x => x.id !== eid); if(await speicherePlan(p)) return true; p.einsaetze = alt; return false; });
 }
+/* ---------- Abwesenheiten: Blockunterricht, Urlaub, Fehltage ---------- */
+const ABW = {block:"Blockunterricht", urlaub:"Urlaub", fehltag:"Fehltag"};
+// Arbeitstag = Montag bis Freitag und nicht abwesend
+const abwesendAm = (abw, d) => (abw||[]).some(x => x.von <= d && d <= x.bis);
+const frei = (abw, d) => ![0,6].includes(tagDatum(d).getDay()) && !abwesendAm(abw, d);
+const naechsterFrei = (abw, d) => { let k = 0; while(!frei(abw, d) && k++ < 800) d = plusTage(d, 1); return d; };
+const plusFrei = (abw, d, n) => { let k = 0, g = 0; const st = n < 0 ? -1 : 1; while(k < Math.abs(n) && g++ < 3000){ d = plusTage(d, st); if(frei(abw, d)) k++; } return d; };
+const werktageIn = (von, bis) => { let n = 0; for(let d = von; d <= bis; d = plusTage(d, 1)) if(![0,6].includes(tagDatum(d).getDay())) n++; return n; };
+function abwesenheitenHtml(p){
+  const l = [...(p.abwesenheiten||[])].sort((a,b) => (a.von||"").localeCompare(b.von||""));
+  if(!l.length && !istAdmin) return "";
+  return `<h3 style="margin-top:22px">Blockunterricht, Urlaub und Fehltage</h3>${l.length ? `<table class="stapel"><thead><tr><th>Art</th><th>Zeitraum</th><th>Arbeitstage</th><th>Bezeichnung</th>${istAdmin ? "<th></th>" : ""}</tr></thead><tbody>${l.map(x => `<tr><td><span class="pille ${x.art === "block" ? "extern" : x.art === "urlaub" ? "ok" : "grau"}">${esc(ABW[x.art]||x.art)}</span></td><td>${fd(x.von)} – ${fd(x.bis)}</td><td>${werktageIn(x.von, x.bis)}</td><td>${esc(x.notiz||"")}</td>${istAdmin ? `<td><button class="zweit" data-abw="${esc(p.id)}" data-abw-id="${esc(x.id)}">Bearbeiten</button></td>` : ""}</tr>`).join("")}</tbody></table>` : `<p class="klein">Noch nichts eingetragen. Über „Abwesenheit eintragen“ blockst du Zeiten, in denen die Person nicht im Betrieb ist.</p>`}`;
+}
+// Verschiebt Einsätze um die Arbeitstage einer neuen Abwesenheit. Laufender Einsatz wird verlängert.
+function verschiebeUmAbw(einsaetze, x, abwAlt, abwNeu){
+  const n = werktageIn(x.von, x.bis); if(!n) return einsaetze || [];
+  const freiTage = (a, v, b) => { let k = 0; for(let d = v; d <= b; d = plusTage(d, 1)) if(frei(a, d)) k++; return k; };
+  return (einsaetze||[]).map(e => {
+    if(e.bis < x.von) return e;                                          // vorher beendet: bleibt
+    if(e.von < x.von) return {...e, bis:plusFrei(abwNeu, e.bis, werktageIn(x.von, e.bis < x.bis ? e.bis : x.bis))}; // läuft: um die verpassten Tage verlängern
+    const von = naechsterFrei(abwNeu, plusFrei(abwAlt, e.von, n)), dauer = Math.max(1, freiTage(abwAlt, e.von, e.bis));
+    return {...e, von, bis:plusFrei(abwNeu, von, dauer - 1)};             // später: um die Abwesenheit nach hinten, Länge in Arbeitstagen bleibt
+  });
+}
+function bearbeiteAbw(pid, aid){
+  const p = plaene.find(x => x.id === pid); if(!p) return; const alt = (p.abwesenheiten||[]).find(x => x.id === aid);
+  const x = alt || {art:"block", von:"", bis:"", notiz:""};
+  const andere = plaene.filter(q => q.id !== pid).sort((a,b) => (a.name||a.owner).localeCompare(b.name||b.owner, "de"));
+  oeffne(`<form id="f"><h2>${alt ? "Abwesenheit bearbeiten" : "Abwesenheit eintragen"} · ${esc(p.name||p.owner)}</h2>
+  <div class="zwei"><div><label for="fAr">Art</label><select id="fAr">${Object.entries(ABW).map(([k,v]) => `<option value="${k}" ${x.art===k?"selected":""}>${v}</option>`).join("")}</select></div>
+  <div><label for="fAz">Bezeichnung (optional)</label><input id="fAz" value="${esc(x.notiz||"")}" placeholder="z. B. 1. Block, Berufsschule"></div></div>
+  <div class="zwei"><div><label for="fAv">Von</label><input type="date" id="fAv" required value="${esc(x.von)}"></div><div><label for="fAb">Bis</label><input type="date" id="fAb" required value="${esc(x.bis)}"></div></div>
+  <p class="klein" id="fAhF">Bei Fehltagen bitte keinen Grund und keine Diagnose eintragen. „Fehltag“ reicht.</p>
+  ${alt ? `<p class="klein">Beim Ändern oder Löschen wird der Plan nicht automatisch zurückgeschoben. Dafür gibt es „Plan verschieben“ mit einer negativen Zahl.</p>` : `
+  <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="fAs" checked style="width:auto"> Einsätze ab diesem Zeitraum automatisch nach hinten schieben</label>
+  ${andere.length ? `<details style="margin-top:10px" ${x.art==="block"?"open":""}><summary style="cursor:pointer">Auch für weitere Auszubildende eintragen (z. B. gleiche Berufsschulklasse)</summary>${andere.map(q => `<label style="display:flex;gap:8px;align-items:center;color:var(--text);margin:6px 0"><input type="checkbox" data-auch="${esc(q.id)}" style="width:auto"> ${esc(q.name||q.owner)}</label>`).join("")}</details>` : ""}
+  <div id="fAvv" class="klein" style="margin-top:10px"></div>`}${fuss(!!alt)}</form>`);
+  const vorschauA = () => { const el = $("fAvv"); if(!el) return; const v = $("fAv").value, b = $("fAb").value;
+    if(!v || !b || b < v) return el.textContent = ""; const n = werktageIn(v, b);
+    if(!$("fAs").checked) return el.textContent = n + " Arbeitstage werden geblockt, Einsätze bleiben wie sie sind.";
+    const y = {art:$("fAr").value, von:v, bis:b}, neu = verschiebeUmAbw(p.einsaetze, y, p.abwesenheiten||[], [...(p.abwesenheiten||[]), y]), al = p.einsaetze || [];
+    const g = neu.filter((e, i) => e.von !== al[i].von || e.bis !== al[i].bis);
+    el.innerHTML = n + " Arbeitstage werden geblockt. " + (g.length ? "Danach bei " + esc(p.name||p.owner) + ": " + g.map(e => esc(station(e.stationId)?.kurz || station(e.stationId)?.titel || "?") + " " + fd(e.von) + "–" + fd(e.bis)).join(" · ") : "Kein Einsatz betroffen."); };
+  ["fAv","fAb","fAr"].forEach(i => $(i).addEventListener("input", vorschauA)); if($("fAs")) $("fAs").addEventListener("change", vorschauA); vorschauA();
+  $("f").onsubmit = async ev => { ev.preventDefault();
+    const y = {id:alt ? alt.id : neueId(), art:$("fAr").value, von:$("fAv").value, bis:$("fAb").value, notiz:$("fAz").value.trim()};
+    if(y.bis < y.von) return toast("„Bis“ liegt vor „Von“");
+    const ziele = alt ? [p] : [p, ...andere.filter(q => $("mbox").querySelector(`[data-auch="${CSS.escape(q.id)}"]`)?.checked)];
+    const schieben = !alt && $("fAs").checked; let ok = 0;
+    for(const q of ziele){
+      const altA = q.abwesenheiten || [], altE = q.einsaetze || [];
+      const z = q === p ? y : {...y, id:neueId()};
+      q.abwesenheiten = alt ? altA.map(a => a.id === alt.id ? z : a) : [...altA, z];
+      if(schieben) q.einsaetze = verschiebeUmAbw(altE, z, altA, q.abwesenheiten);
+      if(await speicherePlan(q)) ok++; else { q.abwesenheiten = altA; q.einsaetze = altE; }
+    }
+    if(ok === ziele.length){ schliesse(); if(ziele.length > 1) toast("Für " + ok + " Personen eingetragen"); } };
+  loeschKnopf(async () => { const altA = p.abwesenheiten; p.abwesenheiten = altA.filter(a => a.id !== aid); if(await speicherePlan(p)) return true; p.abwesenheiten = altA; return false; });
+}
+
 /* ---------- Standardplan und Verschieben ---------- */
 const tagDatum = x => new Date(x + "T12:00:00");
 const plusTage = (x, n) => { const d = tagDatum(x); d.setDate(d.getDate() + n); return iso(d); };
@@ -463,14 +554,14 @@ function standardplan(pid){
     return `<tr><td><input type="checkbox" data-sp="${esc(s.id)}" ${vor ? "checked" : ""} style="width:auto"></td><td>${esc(s.titel)}<div class="klein">${TYP[s.typ]||""}${s.dauer ? " · " + esc(s.dauer) : ""}${erledigt ? " · schon geplant oder absolviert" : ""}${s.status !== "aktiv" ? " · in Vorbereitung" : ""}</div></td>
       <td style="width:110px"><input type="number" min="1" max="60" step="1" data-tage="${esc(s.id)}" value="${Math.max(1, Math.round(d.w * 5))}"></td></tr>`; }).join("");
   oeffne(`<form id="f"><h2>Standardplan · ${esc(p.name||p.owner)}</h2>
-  <p class="klein">Die angehakten Stationen werden in der Reihenfolge des Katalogs nacheinander eingeplant, jeweils ab dem nächsten Arbeitstag. Bestehende Einsätze bleiben, die neuen kommen dazu. Danach kannst du jeden Einsatz einzeln ändern. Berufsschultage und Urlaub sind nicht eingerechnet, plane dafür Puffer ein oder verschiebe später.</p>
+  <p class="klein">Die angehakten Stationen werden in der Reihenfolge des Katalogs nacheinander eingeplant, jeweils ab dem nächsten Arbeitstag. Bestehende Einsätze bleiben, die neuen kommen dazu. Danach kannst du jeden Einsatz einzeln ändern. Eingetragener Blockunterricht, Urlaub und Fehltage werden übersprungen, einzelne Berufsschultage pro Woche nicht. Dafür kannst du Puffer einplanen oder später verschieben.</p>
   <div class="zwei"><div><label for="fSpA">Start am</label><input type="date" id="fSpA" required value="${esc(ab)}"></div><div><label for="fSpL">Puffer zwischen Stationen (Arbeitstage)</label><input type="number" id="fSpL" min="0" max="20" value="0"></div></div>
   <table class="stapel" style="margin-top:12px"><thead><tr><th></th><th>Station</th><th>Arbeitstage</th></tr></thead><tbody>${zeilen}</tbody></table>
   <p class="klein">Arbeitstage sind aus der Dauer der Station vorbelegt. Wo keine Zahl steht, sind 5 Tage angenommen.</p>${fuss(false)}</form>`);
   $("f").onsubmit = async ev => { ev.preventDefault();
-    let d = werktag($("fSpA").value); const puffer = Math.max(0, +$("fSpL").value || 0), neu = [];
+    const abw = p.abwesenheiten || []; let d = naechsterFrei(abw, $("fSpA").value); const puffer = Math.max(0, +$("fSpL").value || 0), neu = [];
     $("mbox").querySelectorAll("[data-sp]").forEach(c => { if(!c.checked) return; const tage = Math.max(1, +$("mbox").querySelector(`[data-tage="${CSS.escape(c.dataset.sp)}"]`).value || 1);
-      const bis = plusWerktage(d, tage - 1); neu.push({id:neueId(), stationId:c.dataset.sp, von:d, bis, ort:"", hinweis:""}); d = plusWerktage(bis, 1 + puffer); });
+      const bis = plusFrei(abw, d, tage - 1); neu.push({id:neueId(), stationId:c.dataset.sp, von:d, bis, ort:"", hinweis:""}); d = plusFrei(abw, bis, 1 + puffer); });
     if(!neu.length) return toast("Keine Station angehakt");
     const alt = p.einsaetze || []; p.einsaetze = [...alt, ...neu];
     if(await speicherePlan(p)){ schliesse(); toast(neu.length + " Einsätze geplant, bis " + fd(neu[neu.length-1].bis)); } else p.einsaetze = alt; };
@@ -481,11 +572,12 @@ function planVerschieben(pid){
   oeffne(`<form id="f"><h2>Plan verschieben · ${esc(p.name||p.owner)}</h2>
   <p class="klein">Zum Beispiel nach Krankheit oder Urlaub: Alle Einsätze, die am gewählten Tag oder später beginnen, rücken um die angegebene Zeit nach hinten. Mit einer negativen Zahl rücken sie nach vorn.</p>
   <div class="zwei"><div><label for="fVA">Betrifft Einsätze ab</label><input type="date" id="fVA" required value="${esc(heute)}"></div>
-  <div><label for="fVN">Verschieben um</label><div style="display:flex;gap:8px"><input type="number" id="fVN" required value="5" style="flex:1"><select id="fVE" style="flex:1"><option value="a">Arbeitstage</option><option value="w">Wochen</option></select></div></div></div>
+  <div><label for="fVN">Verschieben um</label><div style="display:flex;gap:8px"><input type="number" id="fVN" required value="5" style="flex:1"><select id="fVE" style="flex:1"><option value="a">Arbeitstage (ohne Abwesenheiten)</option><option value="w">Wochen</option></select></div></div></div>
   <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="fVL" checked style="width:auto"> Laufenden Einsatz um dieselbe Zeit verlängern</label>
   <div id="fVV" class="klein" style="margin-top:10px"></div>${fuss(false)}</form>`);
   const rechne = () => { const ab = $("fVA").value, n = +$("fVN").value || 0, wo = $("fVE").value === "w", lang = $("fVL").checked;
-    const sch = x => wo ? plusTage(x, n * 7) : (n >= 0 ? plusWerktage(x, n) : (() => { let d = x, k = 0; while(k < -n){ d = plusTage(d, -1); if(![0,6].includes(tagDatum(d).getDay())) k++; } return d; })());
+    const abw = p.abwesenheiten || [];
+    const sch = x => wo ? plusTage(x, n * 7) : plusFrei(abw, x, n);
     return (p.einsaetze || []).map(e => e.von >= ab ? {...e, von:sch(e.von), bis:sch(e.bis)} : (lang && e.von < ab && e.bis >= ab ? {...e, bis:sch(e.bis)} : e)); };
   const vorschauV = () => { const neu = rechne(), alt = p.einsaetze || []; const g = neu.filter((e, i) => e !== alt[i]);
     $("fVV").innerHTML = g.length ? "Betroffen: " + g.map(e => esc(station(e.stationId)?.kurz || station(e.stationId)?.titel || "?") + " → " + fd(e.von) + " bis " + fd(e.bis)).join(" · ") : "Keine Einsätze betroffen."; };
@@ -620,12 +712,15 @@ document.addEventListener("click", e => {
   if(d.neuerEinsatz !== undefined) return bearbeiteEinsatz(null, d.neuerEinsatz);
   if(d.station !== undefined) return bearbeiteStation(d.station || null);
   if(d.inhalt !== undefined) return bearbeiteInhalt(d.inhalt || null);
+  if(d.hinweis !== undefined) return bearbeiteHinweis(d.hinweis || null);
   if(d.azubi !== undefined) return bearbeiteAzubi(d.azubi || null);
   if(d.startstand !== undefined) return bearbeiteStartstand(d.startstand);
   if(d.leitung){ return (async () => { const pw = neuesPasswort(); const z = await zugang(d.leitung, {email:d.mail, passwort:pw});
     if(z.fehler) return toast(z.vorhanden ? "Login besteht bereits. Nimm „Neues Passwort vergeben“." : z.fehler);
     if(serverAktiv) zeigePasswort(d.mail, pw, d.leitung === "anlegen" ? "Login für die Ausbildungsleitung angelegt. Diese Zugangsdaten bitte persönlich weitergeben:" : "Neues Passwort für " + d.mail + ":"); else toast("Demo: kein Server"); })(); }
   if(d.standardplan !== undefined) return standardplan(d.standardplan);
+  if(d.abwNeu !== undefined) return bearbeiteAbw(d.abwNeu, null);
+  if(d.abw !== undefined) return bearbeiteAbw(d.abw, d.abwId);
   if(d.verschieben !== undefined) return planVerschieben(d.verschieben);
   if(d.vorschau !== undefined) return vorschauStart(d.vorschau);
   if(d.bericht) return bericht(d.bericht);
