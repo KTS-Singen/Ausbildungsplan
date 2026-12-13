@@ -7,6 +7,7 @@ import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 import { baueBericht } from "./bericht.ts";
 
 const ADMIN_EMAIL = Deno.env.get("ADMIN_EMAIL") || "schwarzert.stadthalle@singen.de";
+const ADMINS = [ADMIN_EMAIL, "spiegelhalterm.stadthalle@singen.de"].map((x) => x.toLowerCase());
 // Empfänger des Monatsberichts: Ausbildungsleitung und Geschäftsführung (Secret BERICHT_AN überschreibt, kommagetrennt)
 const EMPFAENGER = (Deno.env.get("BERICHT_AN") || "spiegelhalterm.stadthalle@singen.de, schwarzert.stadthalle@singen.de").split(",").map((x) => x.trim()).filter(Boolean);
 // Absender: ohne eigene, bei Resend verifizierte Domain gilt der Resend-Testabsender.
@@ -54,7 +55,7 @@ Deno.serve(async (req) => {
   else {
     const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: wer } = await db.auth.getUser(jwt);
-    if (!wer?.user || (wer.user.email || "").toLowerCase() !== ADMIN_EMAIL.toLowerCase()) return json({ fehler: "Nicht berechtigt" }, 403);
+    if (!wer?.user || !ADMINS.includes((wer.user.email || "").toLowerCase())) return json({ fehler: "Nicht berechtigt" }, 403);
   }
   let eingabe: { senden?: string } = {};
   try { eingabe = await req.json(); } catch { /* leer ist ok */ }

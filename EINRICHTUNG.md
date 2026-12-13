@@ -101,3 +101,17 @@ Die Edge Function `monatsbericht` (Ordner `supabase/functions/monatsbericht/`) e
 Im Tool unter **Auszubildende**: „Monatsübersicht (PDF)“ lädt sie herunter, „Testversand an mich“ schickt sie nur an den Admin, „Jetzt an alle senden“ an alle Empfänger.
 Automatisch: am 1. jedes Monats um 7 Uhr (Sommerzeit 8 Uhr) über einen Zeitplan in der Datenbank (pg_cron, Job `monatsbericht`). Das Zugangs-Token liegt in der Tabelle `bericht_einstellung`, die nur Datenbank und Funktion lesen können.
 Versand über Resend: Konto **mit der Admin-E-Mail** anlegen, API-Key mit „Sending access“ erzeugen und in Supabase unter **Edge Functions → Secrets** als `RESEND_API_KEY` eintragen. Ohne eigene Domain schickt Resend nur an die Konto-Adresse, der Bericht geht dann nur an den Admin. Mit einer eigenen, bei Resend verifizierten Domain zusätzlich das Secret `BERICHT_VON` setzen (z. B. `KTS Ausbildungsplan <ausbildung@eure-domain.de>`), dann geht er an alle Empfänger. Empfänger: Ausbildungsleitung und Geschäftsführung (Secret `BERICHT_AN`, kommagetrennt, überschreibt).
+
+## Zweiter Admin-Zugang (Ausbildungsleitung)
+
+Die Ausbildungsleitung (spiegelhalterm.stadthalle@singen.de) hat dieselben Rechte wie der Admin. Die Datenbank prüft das über die Funktion `public.ist_admin()`:
+
+```sql
+create or replace function public.ist_admin() returns boolean
+language sql stable set search_path = ''
+as $$ select lower(coalesce(auth.jwt() ->> 'email', '')) in ('schwarzert.stadthalle@singen.de', 'spiegelhalterm.stadthalle@singen.de') $$;
+alter policy "admin schreibt" on public.ausbildung using ((select public.ist_admin())) with check ((select public.ist_admin()));
+alter policy "lesen" on public.ausbildung using (id = 'katalog' or lower(owner) = lower(auth.jwt() ->> 'email') or (select public.ist_admin()));
+```
+
+Dieselbe Liste steht in `index.html` (`WEITERE_ADMINS`) und in beiden Edge Functions. Die privaten Checklisten (`ausbildung_haken`) bleiben auch für die Ausbildungsleitung gesperrt. Den Login legt der Haupt-Admin im Tool unter „Auszubildende → Ausbildungsleitung“ an.

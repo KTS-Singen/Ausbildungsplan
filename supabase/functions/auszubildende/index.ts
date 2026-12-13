@@ -5,6 +5,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 // Admin-E-Mail (dieselbe wie in Schritt 2 und in index.html). Ein Secret ADMIN_EMAIL in Supabase hat Vorrang.
 const ADMIN_EMAIL = Deno.env.get("ADMIN_EMAIL") || "schwarzert.stadthalle@singen.de";
+// Ausbildungsleitung mit denselben Rechten (muss zur Funktion public.ist_admin() in der Datenbank passen)
+const WEITERE_ADMINS = ["spiegelhalterm.stadthalle@singen.de"];
+const ADMINS = [ADMIN_EMAIL, ...WEITERE_ADMINS].map((x) => x.toLowerCase());
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -25,7 +28,8 @@ Deno.serve(async (req) => {
   // Wer ruft auf? Nur der Admin darf weiter.
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: wer } = await db.auth.getUser(token);
-  if (!wer?.user || (wer.user.email || "").toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
+  const aufrufer = (wer?.user?.email || "").toLowerCase();
+  if (!wer?.user || !ADMINS.includes(aufrufer)) {
     return antwort({ fehler: "Nicht berechtigt" }, 403);
   }
 
@@ -33,7 +37,10 @@ Deno.serve(async (req) => {
   try { eingabe = await req.json(); } catch { return antwort({ fehler: "Ungültige Anfrage" }, 400); }
   const email = String(eingabe.email || "").trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return antwort({ fehler: "Ungültige E-Mail" }, 400);
-  if (email === ADMIN_EMAIL.toLowerCase()) return antwort({ fehler: "Der Admin-Zugang kann hier nicht geändert werden" }, 400);
+  // Admin-Zugänge: nur der Haupt-Admin darf Logins der Ausbildungsleitung anlegen oder ein neues Passwort setzen, löschen geht hier nie.
+  if (ADMINS.includes(email) && (email === ADMIN_EMAIL.toLowerCase() || email === aufrufer || aufrufer !== ADMIN_EMAIL.toLowerCase() || eingabe.aktion === "loeschen")) {
+    return antwort({ fehler: "Dieser Admin-Zugang kann hier nicht geändert werden" }, 400);
+  }
 
   const finde = async () => {
     for (let page = 1; page <= 20; page++) {

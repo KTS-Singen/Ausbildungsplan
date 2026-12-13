@@ -97,7 +97,8 @@ ul.lz input{width:auto;margin-top:4px}
    Eigenes Supabase-Projekt NUR für den Ausbildungsplan, nicht das vom Mediaplaner. */
 const SB_URL = "https://zbresxyexpjphhhewmgd.supabase.co";        /* z. B. "https://abcdefgh.supabase.co" */
 const SB_KEY = "sb_publishable_t8ofoPnvy4_UAP1cts0A1g_tMd528tL";        /* "Publishable key" bzw. "anon public" */
-const ADMIN_EMAIL = "schwarzert.stadthalle@singen.de";   /* E-Mail des Admin-Zugangs, nur zur Anzeige der Bearbeiten-Knöpfe.
+const ADMIN_EMAIL = "schwarzert.stadthalle@singen.de";
+const WEITERE_ADMINS = ["spiegelhalterm.stadthalle@singen.de"];   /* Ausbildungsleitung: gleiche Rechte, siehe Funktion ist_admin() in der Datenbank */   /* E-Mail des Admin-Zugangs, nur zur Anzeige der Bearbeiten-Knöpfe.
                              Die echte Rechteprüfung macht die Datenbank (Schritt 2). */
 /* ================= ENDE ZUGANGSDATEN ================= */
 
@@ -242,7 +243,7 @@ async function laden(){
     hakenLokal(); return start();
   }
   const s = sitzung(); if(!s) return zeigeLogin();
-  mail = s.email || ""; istAdmin = !!ADMIN_EMAIL && mail.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+  mail = s.email || ""; istAdmin = [ADMIN_EMAIL, ...WEITERE_ADMINS].some(a => a && a.toLowerCase() === mail.toLowerCase());
   try{
     const r = await sb("ausbildung?select=id,owner,version,daten");
     if(!r.ok) throw new Error(r.status);
@@ -373,7 +374,9 @@ V.azubis = () => {
   const l = [...plaene].sort((a,b) => (a.name||"").localeCompare(b.name||"", "de"));
   return `<div class="kopf"><h2>Auszubildende</h2><div class="aktionen"><button class="zweit" data-bericht="laden">Monatsübersicht (PDF)</button><button class="zweit" data-bericht="test">Testversand an mich</button><button class="zweit" data-bericht="alle">Jetzt an alle senden</button><button data-azubi="">Auszubildende anlegen</button></div></div>
   <p class="hinweis">Beim Anlegen entstehen Login und Plan in einem Schritt. Das Startpasswort gibst du persönlich weiter. Alle Auszubildenden sehen nur ihren eigenen Plan. Wer nicht bei null anfängt: über „Startstand“ trägst du ein, welche Stationen und Lernziele schon erledigt sind.</p>
-  ${l.length ? `<table class="stapel"><thead><tr><th>Name</th><th>Login (E-Mail)</th><th>Beruf / Jahr</th><th>Ausbildungsende</th><th>Einsätze</th><th>Bereits absolviert</th><th></th></tr></thead><tbody>${l.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.owner)}</td><td>${esc(p.beruf||"")}${p.jahr?" · "+esc(p.jahr)+". Jahr":""}</td><td>${zielEnde(p) ? fd(zielEnde(p)) : "–"} ${statusPille(p)}${(() => { const m = machbarkeit(p); return m && p.status !== "beendigung" && m.ampel !== "gruen" ? `<span class="pille ${m.ampel === "rot" ? "rotp" : "gelbp"}">${m.ampel === "rot" ? "nicht machbar" : "knapp"}</span>` : ""; })()}</td><td>${(p.einsaetze||[]).length}</td><td>${(() => { const a = erledigtListe(p); const g = a.filter(x => x.ganz).length, t = a.length - g; return a.length ? `${g ? g + (g === 1 ? " Station" : " Stationen") : ""}${g && t ? ", " : ""}${t ? t + " teilweise" : ""}` : "–"; })()}</td><td><div class="aktionen"><button class="zweit" data-azubi="${esc(p.id)}">Bearbeiten</button><button class="zweit" data-startstand="${esc(p.id)}">Startstand</button><button class="zweit" data-vorschau="${esc(p.id)}">Ansicht der Person</button></div></td></tr>`).join("")}</tbody></table>` : leer("Noch keine Auszubildenden angelegt.","")}`;
+  ${l.length ? `<table class="stapel"><thead><tr><th>Name</th><th>Login (E-Mail)</th><th>Beruf / Jahr</th><th>Ausbildungsende</th><th>Einsätze</th><th>Bereits absolviert</th><th></th></tr></thead><tbody>${l.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.owner)}</td><td>${esc(p.beruf||"")}${p.jahr?" · "+esc(p.jahr)+". Jahr":""}</td><td>${zielEnde(p) ? fd(zielEnde(p)) : "–"} ${statusPille(p)}${(() => { const m = machbarkeit(p); return m && p.status !== "beendigung" && m.ampel !== "gruen" ? `<span class="pille ${m.ampel === "rot" ? "rotp" : "gelbp"}">${m.ampel === "rot" ? "nicht machbar" : "knapp"}</span>` : ""; })()}</td><td>${(p.einsaetze||[]).length}</td><td>${(() => { const a = erledigtListe(p); const g = a.filter(x => x.ganz).length, t = a.length - g; return a.length ? `${g ? g + (g === 1 ? " Station" : " Stationen") : ""}${g && t ? ", " : ""}${t ? t + " teilweise" : ""}` : "–"; })()}</td><td><div class="aktionen"><button class="zweit" data-azubi="${esc(p.id)}">Bearbeiten</button><button class="zweit" data-startstand="${esc(p.id)}">Startstand</button><button class="zweit" data-vorschau="${esc(p.id)}">Ansicht der Person</button></div></td></tr>`).join("")}</tbody></table>` : leer("Noch keine Auszubildenden angelegt.","")}
+  ${!serverAktiv || mail.toLowerCase() === ADMIN_EMAIL.toLowerCase() ? `<div class="karte" style="margin-top:22px"><h3>Ausbildungsleitung</h3><p class="klein">Diese Zugänge haben dieselben Rechte wie du: Pläne, Stationen, Lerninhalte und Auszubildende anlegen, ändern und löschen. Private Checklisten der Auszubildenden sehen auch sie nicht. Beim ersten Anmelden muss ein eigenes Passwort festgelegt werden.</p>
+    ${WEITERE_ADMINS.map(a => `<div class="aktionen" style="align-items:center;margin-top:8px"><b>${esc(a)}</b><button class="zweit" data-leitung="anlegen" data-mail="${esc(a)}">Login anlegen</button><button class="zweit" data-leitung="passwort" data-mail="${esc(a)}">Neues Passwort vergeben</button></div>`).join("")}</div>` : ""}`;
 };
 V.info = () => `<div class="prosa"><h2>Hinweise</h2>
   ${katalog.hinweise ? `<p>${esc(katalog.hinweise)}</p>` : ""}
@@ -619,6 +622,9 @@ document.addEventListener("click", e => {
   if(d.inhalt !== undefined) return bearbeiteInhalt(d.inhalt || null);
   if(d.azubi !== undefined) return bearbeiteAzubi(d.azubi || null);
   if(d.startstand !== undefined) return bearbeiteStartstand(d.startstand);
+  if(d.leitung){ return (async () => { const pw = neuesPasswort(); const z = await zugang(d.leitung, {email:d.mail, passwort:pw});
+    if(z.fehler) return toast(z.vorhanden ? "Login besteht bereits. Nimm „Neues Passwort vergeben“." : z.fehler);
+    if(serverAktiv) zeigePasswort(d.mail, pw, d.leitung === "anlegen" ? "Login für die Ausbildungsleitung angelegt. Diese Zugangsdaten bitte persönlich weitergeben:" : "Neues Passwort für " + d.mail + ":"); else toast("Demo: kein Server"); })(); }
   if(d.standardplan !== undefined) return standardplan(d.standardplan);
   if(d.verschieben !== undefined) return planVerschieben(d.verschieben);
   if(d.vorschau !== undefined) return vorschauStart(d.vorschau);
