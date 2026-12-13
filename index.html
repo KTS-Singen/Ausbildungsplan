@@ -62,7 +62,7 @@ ul.lz input{width:auto;margin-top:4px}
 .abw-urlaub,.leg i.abw-urlaub{background:repeating-linear-gradient(135deg,#cfe6cf 0 6px,#e8f3e8 6px 12px)}
 .abw-fehltag,.leg i.abw-fehltag{background:repeating-linear-gradient(135deg,#e3dbe1 0 6px,#f1ecef 6px 12px)}
 .balken{z-index:1}
-.hk{border-left:5px solid var(--akzent)}.hk-wichtig{border-left-color:var(--rot,#b3261e)}.hk-tipp{border-left-color:var(--gruen)}.hk-info{border-left-color:var(--lila)}.hk-admin{border-left-color:var(--grau);background:#faf8f9}
+.hk{border-left:5px solid var(--akzent)}.hk-wichtig{border-left-color:var(--rot,#b3261e)}.hk-tipp{border-left-color:var(--gruen)}.hk-info{border-left-color:var(--lila)}.hk-team{border-left-color:var(--lila);background:linear-gradient(135deg,#fff,#f3f1fb);grid-column:1/-1}.hk-admin{border-left-color:var(--grau);background:#faf8f9}
 .hk h3{margin:6px 0 6px}.hk p{margin:0;white-space:pre-line}
 .team-k{background:linear-gradient(135deg,#f4eef3,#ecebf7);border-color:#ddd5e6}
 .b-intern{background:var(--akzent)}.b-extern{background:var(--lila)}.b-training{background:var(--gelb)}
@@ -402,9 +402,10 @@ const HINWEISE_START = [
 ];
 const hinweisListe = () => { if(Array.isArray(katalog.hinweisKarten)) return katalog.hinweisKarten;
   const l = JSON.parse(JSON.stringify(HINWEISE_START)); if(katalog.hinweise) l.unshift({id:"h0", art:"info", titel:"Hinweis", text:katalog.hinweise}); return l; };
-V.info = () => { const l = hinweisListe().filter(h => istAdmin || h.art !== "admin");
+V.info = () => { const tz = katalog.teamziel && katalog.teamziel.aktiv ? [{id:"", art:"team", titel:"Unser Teamziel: " + katalog.teamziel.titel, text:teamzielErklaerung(katalog.teamziel)}] : [];
+  const l = [...tz, ...hinweisListe().filter(h => istAdmin || h.art !== "admin")];
   return `<div class="kopf"><h2>Hinweise</h2>${istAdmin ? '<button data-hinweis="">Hinweis hinzufügen</button>' : ""}</div>
-  ${l.length ? `<div class="raster">${l.map(h => `<div class="karte hk hk-${esc(h.art)}"><span class="pille ${h.art === "wichtig" ? "rotp" : h.art === "tipp" ? "ok" : h.art === "admin" ? "grau" : "extern"}">${esc(HART[h.art]||"Hinweis")}</span><h3>${esc(h.titel)}</h3><p>${esc(h.text)}</p>${istAdmin ? `<p style="margin:12px 0 0"><button class="zweit" data-hinweis="${esc(h.id)}">Bearbeiten</button></p>` : ""}</div>`).join("")}</div>` : leer("Noch keine Hinweise.", "")}`; };
+  ${l.length ? `<div class="raster">${l.map(h => `<div class="karte hk hk-${esc(h.art)}"><span class="pille ${h.art === "wichtig" ? "rotp" : h.art === "tipp" ? "ok" : h.art === "admin" ? "grau" : "extern"}">${esc(h.art === "team" ? "Teamziel" : HART[h.art]||"Hinweis")}</span><h3>${esc(h.titel)}</h3><p>${esc(h.text)}</p>${istAdmin && h.art === "team" ? `<p style="margin:12px 0 0"><button class="zweit" data-teamziel="1">Teamziel bearbeiten</button></p>` : istAdmin ? `<p style="margin:12px 0 0"><button class="zweit" data-hinweis="${esc(h.id)}">Bearbeiten</button></p>` : ""}</div>`).join("")}</div>` : leer("Noch keine Hinweise.", "")}`; };
 function bearbeiteHinweis(id){
   const l = hinweisListe(); const h = id ? l.find(x => x.id === id) : {art:"info", titel:"", text:""}; if(!h) return;
   oeffne(`<form id="f"><h2>${id ? "Hinweis bearbeiten" : "Hinweis hinzufügen"}</h2>
@@ -488,7 +489,7 @@ function teamzielHtml(){
   const t = katalog.teamziel;
   if(!t || !t.aktiv) return istAdmin ? `<div class="karte team-k" style="margin-bottom:14px"><b>Teamziel</b> <span class="klein">Noch kein gemeinsames Ziel eingerichtet.</span> <button class="zweit" data-teamziel="1" style="margin-left:8px">Teamziel einrichten</button></div>` : "";
   return `<div class="karte team-k" style="margin-bottom:14px" id="tzBox"><div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap"><span class="pille extern">Teamziel ${fd(t.von)} – ${fd(t.bis)}</span><h3 style="margin:0">${esc(t.titel)}</h3>${istAdmin ? '<button class="zweit" data-teamziel="1" style="margin-left:auto">Bearbeiten</button>' : ""}</div>
-    ${t.text ? `<p class="klein" style="margin:6px 0 0">${esc(t.text)}</p>` : ""}<div id="tzStand" class="klein" style="margin-top:10px">lade Stand …</div></div>`;
+    ${t.text ? `<p class="klein" style="margin:6px 0 0">${esc(t.text)}</p>` : ""}<p class="klein" style="margin:4px 0 0">Ausflug: Planung im 1. Quartal ${(+(t.bis||"").slice(0,4) || 0) + 1}, Umsetzung im 2. oder 3. Quartal ${(+(t.bis||"").slice(0,4) || 0) + 1}. Mehr dazu unter <a href="#info">Hinweise</a>.</p><div id="tzStand" class="klein" style="margin-top:10px">lade Stand …</div></div>`;
 }
 async function ladeTeamziel(){
   const t = katalog.teamziel; const el = $("tzStand"); if(!t || !el) return;
@@ -507,10 +508,14 @@ async function ladeTeamziel(){
     <b style="color:var(--text)">${Math.round(q*100)} %</b> der bisher fälligen Stationen sind bestätigt erledigt (${d.erledigt} von ${d.faellig}), Ziel ${Math.round(ziel*100)} %. ${st}
     <br>Gezählt werden alle Auszubildenden zusammen. Einzelne Werte zeigt das Teamziel nicht.${t.budget ? " Budget: " + esc(t.budget) + "." : ""}`;
 }
+function teamzielErklaerung(t){
+  const j = +(t.bis||"").slice(0,4) || new Date().getFullYear(), q = Math.round(+t.quote || 90);
+  return `Ihr habt ein gemeinsames Jahresziel: ${t.titel}. Es gilt für ${fd(t.von)} bis ${fd(t.bis)}.\n\nGewertet werden alle Bereiche: Hospitanzen im Haus, externe Hospitanzen und Trainings. Jede Teilnahme zählt, deren Einsatz in diesem Jahr endet und die die Ausbildungsleitung als erledigt bestätigt hat.\n\nDas Ziel ist erreicht, wenn ihr alle zusammen mindestens ${q} % der fälligen Teilnahmen geschafft habt. Es zählt die Summe, nicht der Einzelne. Einzelwerte sieht niemand. Blockunterricht, Urlaub und Fehltage zählen nicht gegen euch, weil sich der Plan dann verschiebt.\n\nWenn ihr es schafft, gibt es einen gemeinsamen Ausflug. Geplant wird er im 1. Quartal ${j + 1}, zusammen mit euch. Stattfinden soll er im 2. oder 3. Quartal ${j + 1}.`;
+}
 function bearbeiteTeamziel(){
-  const j = new Date().getFullYear(), t = katalog.teamziel || {aktiv:true, titel:"Gemeinsamer Ausflug", von:j + "-01-01", bis:j + "-12-31", quote:90, budget:"", text:"Wenn ihr zusammen das Ziel erreicht, organisieren wir einen gemeinsamen Ausflug."};
+  const j = new Date().getMonth() === 11 ? new Date().getFullYear() + 1 : new Date().getFullYear(), t = katalog.teamziel || {aktiv:true, titel:"Gemeinsamer Ausflug", von:j + "-01-01", bis:j + "-12-31", quote:90, budget:"", text:"Wenn ihr zusammen das Ziel erreicht, gibt es einen gemeinsamen Ausflug."};
   oeffne(`<form id="f"><h2>Teamziel</h2>
-  <p class="klein">Ein Ziel für alle Auszubildenden zusammen. Gezählt werden die Stationen, deren Einsatz im Zeitraum endet und schon vorbei ist, und davon die, die die Ausbildungsleitung als erledigt bestätigt hat. Wer vorzeitig geht, zählt nicht mit. Abwesenheiten verschieben die Einsätze und zählen deshalb nicht gegen das Team. Niemand sieht Einzelwerte.</p>
+  <p class="klein">Ein Jahresziel (1.1. bis 31.12.) für alle Auszubildenden zusammen. Der Ausflug wird im 1. Quartal des Folgejahres geplant und im 2. oder 3. Quartal umgesetzt. Die Erklärung dazu erscheint automatisch unter „Hinweise“. Gezählt werden die Stationen, deren Einsatz im Zeitraum endet und schon vorbei ist, und davon die, die die Ausbildungsleitung als erledigt bestätigt hat. Wer vorzeitig geht, zählt nicht mit. Abwesenheiten verschieben die Einsätze und zählen deshalb nicht gegen das Team. Niemand sieht Einzelwerte.</p>
   <label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="fTa" ${t.aktiv ? "checked" : ""} style="width:auto"> Teamziel anzeigen</label>
   <label for="fTt">Ziel (was gibt es)</label><input id="fTt" required value="${esc(t.titel)}">
   <label for="fTx">Text für die Auszubildenden</label><textarea id="fTx">${esc(t.text||"")}</textarea>
