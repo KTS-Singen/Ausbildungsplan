@@ -486,10 +486,10 @@ function bearbeiteEinsatz(eid, pid){
 /* ---------- Teamziel: ein gemeinsames Ziel für alle, nur Summen, keine Einzelwerte ---------- */
 let tzCache = null;
 function teamzielHtml(){
-  const t = katalog.teamziel;
+  const t = katalog.teamziel; if(t && t.titel === "Gemeinsamer Ausflug") t.titel = "Mitsprache bei der Bildungsreise";
   if(!t || !t.aktiv) return istAdmin ? `<div class="karte team-k" style="margin-bottom:14px"><b>Teamziel</b> <span class="klein">Noch kein gemeinsames Ziel eingerichtet.</span> <button class="zweit" data-teamziel="1" style="margin-left:8px">Teamziel einrichten</button></div>` : "";
   return `<div class="karte team-k" style="margin-bottom:14px" id="tzBox"><div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap"><span class="pille extern">Teamziel ${fd(t.von)} – ${fd(t.bis)}</span><h3 style="margin:0">${esc(t.titel)}</h3>${istAdmin ? '<button class="zweit" data-teamziel="1" style="margin-left:auto">Bearbeiten</button>' : ""}</div>
-    ${t.text ? `<p class="klein" style="margin:6px 0 0">${esc(t.text)}</p>` : ""}<p class="klein" style="margin:4px 0 0">Ausflug: Planung im 1. Quartal ${(+(t.bis||"").slice(0,4) || 0) + 1}, Umsetzung im 2. oder 3. Quartal ${(+(t.bis||"").slice(0,4) || 0) + 1}. Mehr dazu unter <a href="#info">Hinweise</a>.</p><div id="tzStand" class="klein" style="margin-top:10px">lade Stand …</div></div>`;
+    ${t.text ? `<p class="klein" style="margin:6px 0 0">${esc(t.text)}</p>` : ""}<p class="klein" style="margin:4px 0 0">Die Bildungsreise findet in jedem Fall statt. Planung im 1. Quartal ${(+(t.bis||"").slice(0,4) || 0) + 1}, Umsetzung im 2. oder 3. Quartal ${(+(t.bis||"").slice(0,4) || 0) + 1}. Mehr dazu unter <a href="#info">Hinweise</a>.</p><div id="tzStand" class="klein" style="margin-top:10px">lade Stand …</div></div>`;
 }
 async function ladeTeamziel(){
   const t = katalog.teamziel; const el = $("tzStand"); if(!t || !el) return;
@@ -502,25 +502,26 @@ async function ladeTeamziel(){
   }
   const q = d.faellig ? d.erledigt / d.faellig : 0, ziel = (+t.quote || 90) / 100, ende = heute > t.bis;
   const st = !d.faellig ? "Noch keine Station fällig. Der Stand erscheint, sobald die ersten Einsätze vorbei sind."
-    : ende ? (q >= ziel ? "Geschafft! Das Teamziel ist erreicht." : "Der Zeitraum ist vorbei, die Quote wurde nicht erreicht.")
-    : q >= ziel ? "Ihr liegt auf Kurs. Weiter so!" : "Noch nicht auf Kurs. Gemeinsam schafft ihr das.";
+    : ende ? (q >= ziel ? "Geschafft! Ihr entscheidet bei der Bildungsreise mit." : "Der Zeitraum ist vorbei. Die Reise findet statt, Ziel und Programm legt die Ausbildungsleitung fest.")
+    : q >= ziel ? "Ihr liegt auf Kurs für die Mitsprache. Weiter so!" : "Noch nicht auf Kurs für die Mitsprache. Gemeinsam schafft ihr das.";
   if($("tzStand")) $("tzStand").innerHTML = `<div style="position:relative;margin:4px 0 8px">${balken(q, q >= ziel ? "var(--gruen)" : "var(--lila)")}<div title="Ziel ${Math.round(ziel*100)} %" style="position:absolute;top:-3px;left:${Math.round(ziel*100)}%;width:2px;height:14px;background:var(--text)"></div></div>
     <b style="color:var(--text)">${Math.round(q*100)} %</b> der bisher fälligen Stationen sind bestätigt erledigt (${d.erledigt} von ${d.faellig}), Ziel ${Math.round(ziel*100)} %. ${st}
-    <br>Gezählt werden alle Auszubildenden zusammen. Einzelne Werte zeigt das Teamziel nicht.${t.budget ? " Budget: " + esc(t.budget) + "." : ""}`;
+    <br>Gezählt werden alle Auszubildenden zusammen. Einzelne Werte zeigt das Teamziel nicht.${t.budget ? " " + esc(t.budget) : ""}`;
 }
 function teamzielErklaerung(t){
   const j = +(t.bis||"").slice(0,4) || new Date().getFullYear(), q = Math.round(+t.quote || 90);
-  return `Ihr habt ein gemeinsames Jahresziel: ${t.titel}. Es gilt für ${fd(t.von)} bis ${fd(t.bis)}.\n\nGewertet werden alle Bereiche: Hospitanzen im Haus, externe Hospitanzen und Trainings. Jede Teilnahme zählt, deren Einsatz in diesem Jahr endet und die die Ausbildungsleitung als erledigt bestätigt hat.\n\nDas Ziel ist erreicht, wenn ihr alle zusammen mindestens ${q} % der fälligen Teilnahmen geschafft habt. Es zählt die Summe, nicht der Einzelne. Einzelwerte sieht niemand. Blockunterricht, Urlaub und Fehltage zählen nicht gegen euch, weil sich der Plan dann verschiebt.\n\nWenn ihr es schafft, gibt es einen gemeinsamen Ausflug. Geplant wird er im 1. Quartal ${j + 1}, zusammen mit euch. Stattfinden soll er im 2. oder 3. Quartal ${j + 1}.`;
+  return `Jedes Jahr gibt es eine Bildungsreise für alle Auszubildenden. Sie findet in jedem Fall statt, egal wie das Jahr läuft. Geplant wird sie im 1. Quartal ${j + 1}, stattfinden soll sie im 2. oder 3. Quartal ${j + 1}. Auf dem Programm stehen Ziele, die zu eurer Ausbildung passen, zum Beispiel andere Häuser, Festivals oder Messen hinter den Kulissen.\n\nWas ihr gemeinsam erreichen könnt, ist Mitsprache. Schafft ihr zusammen mindestens ${q} % der Teilnahmen, die von ${fd(t.von)} bis ${fd(t.bis)} fällig sind, dann dürft ihr mitentscheiden: Ihr wählt aus mehreren Zielen, die die Ausbildungsleitung vorschlägt, und gestaltet das Programm mit. Sonst legt die Ausbildungsleitung Ziel und Programm fest.\n\nGewertet werden alle Bereiche, also Hospitanzen im Haus, externe Hospitanzen und Trainings. Jede Teilnahme zählt, die die Ausbildungsleitung als erledigt bestätigt hat. Es zählt die Summe, nicht der Einzelne. Einzelwerte sieht niemand. Blockunterricht, Urlaub und Fehltage zählen nicht gegen euch, weil sich der Plan dann verschiebt.`;
 }
+
 function bearbeiteTeamziel(){
-  const j = new Date().getMonth() === 11 ? new Date().getFullYear() + 1 : new Date().getFullYear(), t = katalog.teamziel || {aktiv:true, titel:"Gemeinsamer Ausflug", von:j + "-01-01", bis:j + "-12-31", quote:90, budget:"", text:"Wenn ihr zusammen das Ziel erreicht, gibt es einen gemeinsamen Ausflug."};
+  const j = new Date().getMonth() === 11 ? new Date().getFullYear() + 1 : new Date().getFullYear(), t = katalog.teamziel || {aktiv:true, titel:"Mitsprache bei der Bildungsreise", von:j + "-01-01", bis:j + "-12-31", quote:90, budget:"", text:"Die Bildungsreise gibt es jedes Jahr. Schafft ihr das Teamziel, entscheidet ihr bei Ziel und Programm mit."};
   oeffne(`<form id="f"><h2>Teamziel</h2>
-  <p class="klein">Ein Jahresziel (1.1. bis 31.12.) für alle Auszubildenden zusammen. Der Ausflug wird im 1. Quartal des Folgejahres geplant und im 2. oder 3. Quartal umgesetzt. Die Erklärung dazu erscheint automatisch unter „Hinweise“. Gezählt werden die Stationen, deren Einsatz im Zeitraum endet und schon vorbei ist, und davon die, die die Ausbildungsleitung als erledigt bestätigt hat. Wer vorzeitig geht, zählt nicht mit. Abwesenheiten verschieben die Einsätze und zählen deshalb nicht gegen das Team. Niemand sieht Einzelwerte.</p>
+  <p class="klein">Ein Jahresziel (1.1. bis 31.12.) für alle Auszubildenden zusammen. Die Bildungsreise findet jedes Jahr statt (Planung 1. Quartal, Umsetzung 2. oder 3. Quartal des Folgejahres). Mit dem Teamziel erreichen die Auszubildenden nur Mitsprache bei Ziel und Programm, keine Belohnung. Die Erklärung dazu erscheint automatisch unter „Hinweise“. Gezählt werden die Stationen, deren Einsatz im Zeitraum endet und schon vorbei ist, und davon die, die die Ausbildungsleitung als erledigt bestätigt hat. Wer vorzeitig geht, zählt nicht mit. Abwesenheiten verschieben die Einsätze und zählen deshalb nicht gegen das Team. Niemand sieht Einzelwerte.</p>
   <label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="fTa" ${t.aktiv ? "checked" : ""} style="width:auto"> Teamziel anzeigen</label>
-  <label for="fTt">Ziel (was gibt es)</label><input id="fTt" required value="${esc(t.titel)}">
+  <label for="fTt">Überschrift</label><input id="fTt" required value="${esc(t.titel)}">
   <label for="fTx">Text für die Auszubildenden</label><textarea id="fTx">${esc(t.text||"")}</textarea>
   <div class="zwei"><div><label for="fTv">Zeitraum von</label><input type="date" id="fTv" required value="${esc(t.von)}"></div><div><label for="fTb">bis</label><input type="date" id="fTb" required value="${esc(t.bis)}"></div></div>
-  <div class="zwei"><div><label for="fTq">Quote in %</label><input type="number" id="fTq" min="50" max="100" value="${esc(t.quote||90)}"></div><div><label for="fTg">Budget (Anzeige, optional)</label><input id="fTg" value="${esc(t.budget||"")}" placeholder="z. B. bis 110 € pro Person"></div></div>
+  <div class="zwei"><div><label for="fTq">Quote in %</label><input type="number" id="fTq" min="50" max="100" value="${esc(t.quote||90)}"></div><div><label for="fTg">Zusatzinfo (optional)</label><input id="fTg" value="${esc(t.budget||"")}" placeholder="z. B. Vorschläge kommen im Januar"></div></div>
   ${fuss(false)}</form>`);
   $("f").onsubmit = async ev => { ev.preventDefault(); const alt = katalog.teamziel;
     katalog.teamziel = {aktiv:$("fTa").checked, titel:$("fTt").value.trim(), text:$("fTx").value.trim(), von:$("fTv").value, bis:$("fTb").value, quote:+$("fTq").value || 90, budget:$("fTg").value.trim()};
