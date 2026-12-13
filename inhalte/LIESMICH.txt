@@ -1,0 +1,3 @@
+In diesen Ordner kommen Dateien (z. B. PDFs), die im Ausbildungsplan unter "Lerninhalte" verlinkt werden.
+Achtung: Alles in diesem Ordner ist öffentlich abrufbar, auch ohne Anmeldung. Nichts Vertrauliches und keine personenbezogenen Daten ablegen.
+Videos besser nicht gelistet bei YouTube/Vimeo oder in SharePoint ablegen und nur den Link eintragen.
