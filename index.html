@@ -64,6 +64,7 @@ ul.lz input{width:auto;margin-top:4px}
 .balken{z-index:1}
 .hk{border-left:5px solid var(--akzent)}.hk-wichtig{border-left-color:var(--rot,#b3261e)}.hk-tipp{border-left-color:var(--gruen)}.hk-info{border-left-color:var(--lila)}.hk-team{border-left-color:var(--lila);background:linear-gradient(135deg,#fff,#f3f1fb);grid-column:1/-1}.hk-admin{border-left-color:var(--grau);background:#faf8f9}
 .hk h3{margin:6px 0 6px}.hk p{margin:0;white-space:pre-line}
+.tz-neu{margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#fdecea;color:var(--text)}
 .nav-neu{display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;background:var(--rot,#b3261e);color:#fff;font-size:10px;font-weight:800;text-transform:uppercase;vertical-align:2px}
 .pille.neu{background:var(--rot,#b3261e);color:#fff}.ist-neu{box-shadow:0 0 0 2px #f2c1bd}.zeile-neu td{background:#fff4f3}
 .team-k{background:linear-gradient(135deg,#f4eef3,#ecebf7);border-color:#ddd5e6}
@@ -330,7 +331,7 @@ function markiereGesehen(tab){
 }
 function navMarken(){
   for(const a of $("nav").children){ const t = a.dataset.tab, l = letzteAenderung(t);
-    const neu = !vorschau && gesehen && l && l > (gesehen[t]||""); const m = a.querySelector(".nav-neu");
+    const neu = !vorschau && gesehen && ((l && l > (gesehen[t]||"")) || (t === "reise" && standNeu(gesehen))); const m = a.querySelector(".nav-neu");
     if(neu && !m) a.insertAdjacentHTML("beforeend", '<span class="nav-neu" title="Hier hat sich etwas geändert">neu</span>'); else if(!neu && m) m.remove(); }
 }
 // eigene Änderungen sollen bei einem selbst nicht als „neu“ auftauchen
@@ -367,6 +368,7 @@ function start(){
   const tabs = [["plan", istAdmin ? "Zeitpläne" : "Mein Plan"], ["stationen","Stationen"], ["inhalte","Lerninhalte"], ...(istAdmin || (katalog.teamziel && katalog.teamziel.aktiv) ? [["reise","Bildungsreise"]] : []), ...(istAdmin ? [["azubis","Auszubildende"]] : []), ["info","Hinweise"]];
   $("nav").innerHTML = tabs.map(([k,t]) => `<a href="#${k}" data-tab="${k}">${t}</a>`).join("");
   render();
+  if(gesehen && !vorschau && katalog.teamziel && katalog.teamziel.aktiv) holeTeamzielStand().then(() => navMarken());
 }
 function render(){
   if(!katalog) return;
@@ -475,7 +477,7 @@ const quelleHtml = q => { if(!q || !/^https:\/\//i.test(q)) return ""; let host 
 const hinweisListe = () => { if(Array.isArray(katalog.hinweisKarten)) return katalog.hinweisKarten;
   const l = JSON.parse(JSON.stringify(HINWEISE_START)); if(katalog.hinweise) l.unshift({id:"h0", art:"info", titel:"Hinweis", text:katalog.hinweise}); return l; };
 V.reise = () => { const t = katalog.teamziel;
-  return `<div class="kopf"><h2>Bildungsreise</h2></div>${teamzielHtml()}${t && t.aktiv ? `<div class="karte hk hk-team"><span class="pille extern">So funktioniert es</span><h3>Bildungsreise und Teamziel</h3><p>${esc(teamzielErklaerung(t))}</p></div>` : ""}`; };
+  return `<div class="kopf"><h2>Bildungsreise</h2></div>${teamzielHtml()}${t && t.aktiv ? `<div class="karte hk hk-team ${istNeu("reise", t.geaendert) ? "ist-neu" : ""}">${neuPille("reise", t.geaendert)}<span class="pille extern">So funktioniert es</span><h3>Bildungsreise und Teamziel</h3><p>${esc(teamzielErklaerung(t))}</p></div>` : ""}`; };
 V.info = () => {
   const l = [...hinweisListe().filter(h => istAdmin || h.art !== "admin")];
   return `<div class="kopf"><h2>Hinweise</h2>${istAdmin ? '<button data-hinweis="">Hinweis hinzufügen</button>' : ""}</div>
@@ -569,8 +571,11 @@ function teamzielHtml(){
     <div id="tzStand" class="klein">lade Stand …</div>
     <p class="klein tz-fuss">${t.text ? esc(t.text) + " " : ""}Die Bildungsreise findet in jedem Fall statt: Planung im 1. Quartal ${jahr}, Reise im 2. oder 3. Quartal ${jahr}.${t.budget ? " · " + esc(t.budget) : ""}</p></div>`;
 }
-async function ladeTeamziel(){
-  const t = katalog.teamziel; const el = $("tzStand"); if(!t || !el) return;
+/* Neuer Stand: Vergleich mit dem zuletzt gesehenen Teamstand (liegt privat bei den Auszubildenden, nur Summen) */
+const standSig = d => d ? d.erledigt + "/" + d.faellig : "";
+const standNeu = g => !!(g && tzCache && tzCache.d && tzCache.d.faellig && standSig(tzCache.d) !== (g.reiseStand||""));
+async function holeTeamzielStand(){
+  const t = katalog.teamziel; if(!t) return null;
   let d = tzCache && tzCache.key === t.von + t.bis && Date.now() - tzCache.zeit < 60000 ? tzCache.d : null;
   if(!d){
     if(!serverAktiv){ const f = [], g = []; for(const p of plaene) if(p.status !== "beendigung") for(const e of (p.einsaetze||[])) if(e.bis >= t.von && e.bis <= t.bis){ g.push(e); if(e.bis <= heute) f.push([p, e]); }
@@ -578,6 +583,13 @@ async function ladeTeamziel(){
     else { try{ const r = await sb("rpc/teamziel_stand", {method:"POST", body:JSON.stringify({p_von:t.von, p_bis:t.bis})}); if(!r.ok) throw 0; d = await r.json(); }catch(e){ if($("tzStand")) $("tzStand").textContent = "Stand gerade nicht abrufbar."; return; } }
     tzCache = {key:t.von + t.bis, zeit:Date.now(), d};
   }
+  return d;
+}
+async function ladeTeamziel(){
+  const t = katalog.teamziel; if(!t || !$("tzStand")) return;
+  const d = await holeTeamzielStand(); if(!d){ if($("tzStand")) $("tzStand").textContent = "Stand gerade nicht abrufbar."; return; }
+  const alt = gesehen && !vorschau && d.faellig && standSig(d) !== (gesehenAlt.reiseStand||"") ? gesehenAlt.reiseStand : null;
+  if(gesehen && !vorschau && standSig(d) !== (gesehen.reiseStand||"")){ gesehen.reiseStand = standSig(d); gesehenSpeichern(); navMarken(); }
   const q = d.faellig ? d.erledigt / d.faellig : 0, ziel = (+t.quote || 90) / 100, ende = heute > t.bis;
   const st = !d.faellig ? "Noch keine Station fällig. Der Stand erscheint, sobald die ersten Einsätze vorbei sind."
     : ende ? (q >= ziel ? "Geschafft! Ihr entscheidet bei der Bildungsreise mit." : "Der Zeitraum ist vorbei. Die Reise findet statt, Ziel und Programm legt die Ausbildungsleitung fest.")
@@ -601,7 +613,10 @@ async function ladeTeamziel(){
     <text x="65" y="68" text-anchor="middle" font-size="26" font-weight="800" fill="var(--text)">${pz} %</text><text x="65" y="86" text-anchor="middle" font-size="10" fill="#6e6870">Ziel ${zp} %</text></svg>`;
   const linie = `<div class="tz-linie"><div class="tz-spur"><div class="tz-voll" style="width:${Math.min(100, pz)}%;background:${farbe}"></div></div>
     ${STUFEN.map(x => `<div class="tz-ms ${pz >= x.ab ? "an" : ""} ${x.ab === zp ? "ziel" : ""}" style="left:${x.ab}%"><i></i><span><b>${x.ab} %</b>${esc(x.t)}</span></div>`).join("")}</div>`;
-  if($("tzStand")) $("tzStand").innerHTML = `<div class="tz-grid">${ring}<div><div class="tz-titel">${esc(jetzt.t)}</div><div class="tz-satz">${d.faellig ? esc(jetzt.s) : "Noch keine Teilnahme fällig. Der Stand erscheint, sobald die ersten Einsätze vorbei sind."}${ende && d.faellig ? " " + st : ""}</div>${linie}
+  const [ae, af] = alt ? alt.split("/").map(Number) : [0, 0], apz = af ? Math.round(ae / af * 100) : null;
+  const neuHtml = alt === null ? "" : `<div class="tz-neu"><span class="pille neu">Neu</span> <b>Neuer Stand seit deinem letzten Besuch:</b> ${apz === null ? "" : `vorher ${apz} %, `}jetzt ${pz} %${ae < d.erledigt ? ` · ${d.erledigt - ae} ${d.erledigt - ae === 1 ? "Teilnahme" : "Teilnahmen"} neu bestätigt` : ""}.</div>`;
+  if(alt !== null && $("tzBox")) $("tzBox").classList.add("ist-neu");
+  if($("tzStand")) $("tzStand").innerHTML = neuHtml + `<div class="tz-grid">${ring}<div><div class="tz-titel">${esc(jetzt.t)}</div><div class="tz-satz">${d.faellig ? esc(jetzt.s) : "Noch keine Teilnahme fällig. Der Stand erscheint, sobald die ersten Einsätze vorbei sind."}${ende && d.faellig ? " " + st : ""}</div>${linie}
     <div class="klein">${d.erledigt} von ${d.faellig} fälligen Teilnahmen bestätigt, alle zusammen gezählt. Einzelwerte zeigt das Teamziel nicht.</div></div></div>`;
 }
 function teamzielErklaerung(t){
