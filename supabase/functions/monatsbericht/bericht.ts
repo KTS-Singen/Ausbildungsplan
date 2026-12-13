@@ -6,7 +6,9 @@ import { PDFDocument, PDFName, PDFPage, PDFString, PDFFont, StandardFonts, rgb, 
 type Einsatz = { id: string; stationId: string; von: string; bis: string; ort?: string; hinweis?: string };
 type Station = { id: string; titel: string; kurz?: string; typ?: string; status?: string; reihe?: number; lz?: string[]; ort?: string; dauer?: string; ansprech?: string };
 type Inhalt = { id: string; titel: string; stationId?: string; art?: string; url?: string; beschreibung?: string };
-export type Plan = { owner: string; name?: string; beruf?: string; jahr?: string; einsaetze?: Einsatz[]; erledigt?: Record<string, number> };
+export type Plan = { owner: string; name?: string; beruf?: string; jahr?: string; einsaetze?: Einsatz[]; erledigt?: Record<string, number>;
+  beginn?: string; ende?: string; status?: string; endeNeu?: string; betriebsanteil?: number };
+const ASTATUS: Record<string, string> = { regulaer: "Regulär", verkuerzung: "Verkürzung geplant", verkuerzt: "Verkürzt", beendigung: "Vorzeitige Beendigung" };
 export type Katalog = { stationen?: Station[]; inhalte?: Inhalt[] };
 
 const hex = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
@@ -115,6 +117,30 @@ export async function baueBericht(katalog: Katalog, plaene: Plan[], stichtag: st
     return { jetzt: l.find((e) => e.von <= stichtag && stichtag <= e.bis), naechst: l.find((e) => e.von > stichtag) };
   };
 
+  // Machbarkeit bei Verkürzung/Beendigung (gleiche Rechnung wie in der Seite)
+  const pdt = (x: string) => new Date(x + "T12:00:00Z").getTime();
+  const wochenZw = (a: string, b: string) => Math.max(0, (pdt(b) - pdt(a)) / (7 * 864e5));
+  const dauerW = (s: Station) => { const d = (s.dauer || "").toLowerCase(); let m;
+    if ((m = d.match(/(\d+)\s*woche/))) return +m[1]; if ((m = d.match(/(\d+)\s*tag/))) return +m[1] / 5; return 1; };
+  const zielEnde = (p: Plan) => p.status && p.status !== "regulaer" && p.endeNeu ? p.endeNeu : p.ende;
+  const machbar = (p: Plan) => {
+    const ziel = zielEnde(p); if (!ziel) return null;
+    const anteil = Math.min(100, Math.max(10, +(p.betriebsanteil || 60))) / 100;
+    const l = p.einsaetze || [], er = p.erledigt || {};
+    const offen: { s: Station; w: number }[] = [];
+    for (const s of stationen) {
+      if (er["s:" + s.id] || l.some((e) => e.stationId === s.id && e.bis < stichtag)) continue;
+      const g = l.filter((e) => e.stationId === s.id && e.bis >= stichtag);
+      if (g.length) offen.push({ s, w: g.reduce((a, e) => a + wochenZw(e.von > stichtag ? e.von : stichtag, e.bis) + 1 / 7, 0) });
+      else if (s.typ === "intern" && s.status === "aktiv") offen.push({ s, w: dauerW(s) });
+    }
+    const bedarf = offen.reduce((a, x) => a + x.w, 0), verfuegbar = wochenZw(stichtag, ziel) * anteil;
+    const nachEnde = l.filter((e) => e.bis > ziel);
+    const ampel = nachEnde.length || bedarf > verfuegbar ? "rot" : bedarf > verfuegbar * 0.8 ? "gelb" : "gruen";
+    return { ziel, bedarf, verfuegbar, offen, nachEnde, ampel, anteil };
+  };
+  const wo = (x: number) => (Math.round(x * 2) / 2).toLocaleString("de-DE");
+
   /* ---------------- Seite 1: Übersicht ---------------- */
   const titelUebersicht = `Monatsübersicht ${monat}`;
   kopf(titelUebersicht);
@@ -167,7 +193,11 @@ export async function baueBericht(katalog: Katalog, plaene: Plan[], stichtag: st
     if (platz(zh, titelUebersicht)) tabKopf();
     if (i % 2) page.drawRectangle({ x: R, y: y - zh, width: INNEN, height: zh, color: C.hell });
     zeichne(kuerze(p.name || p.owner, fb, 9.5, sp[0].b - 12), R + 8, y - 16, { font: fb, g: 9.5 });
-    zeichne(kuerze([p.beruf, p.jahr ? p.jahr + ". Jahr" : ""].filter(Boolean).join(" · "), f, 7.5, sp[0].b - 12), R + 8, y - 28, { g: 7.5, farbe: C.grau });
+    if (p.status && p.status !== "regulaer") {
+      const mb = machbar(p);
+      const t = ASTATUS[p.status] + (zielEnde(p) ? " · " + fd(zielEnde(p)!) : "") + (mb && p.status !== "beendigung" && mb.ampel !== "gruen" ? (mb.ampel === "rot" ? " · nicht machbar" : " · knapp") : "");
+      zeichne(kuerze(t, fb, 7.5, sp[0].b - 12), R + 8, y - 28, { font: fb, g: 7.5, farbe: p.status === "beendigung" || mb?.ampel === "rot" ? C.rot : C.gelb });
+    } else zeichne(kuerze([p.beruf, p.jahr ? p.jahr + ". Jahr" : ""].filter(Boolean).join(" · "), f, 7.5, sp[0].b - 12), R + 8, y - 28, { g: 7.5, farbe: C.grau });
     const a = aktuell(p);
     if (a.jetzt) {
       zeichne(kuerze(station(a.jetzt.stationId)?.titel || "Einsatz", fb, 8.5, sp[1].b - 12), R + sp[1].x + 8, y - 16, { font: fb, g: 8.5 });
@@ -203,8 +233,8 @@ export async function baueBericht(katalog: Katalog, plaene: Plan[], stichtag: st
     rund(R, y - kh, kb, kh, 8, C.akzent);
     zeichne(a.jetzt ? "AKTUELL" : a.naechst ? "ALS NÄCHSTES" : "AKTUELL", R + 12, y - 18, { font: fb, g: 7.5, farbe: C.gold });
     const e0 = a.jetzt || a.naechst, s0 = e0 && station(e0.stationId);
-    umbruch(s0 ? s0.titel : "Kein Einsatz geplant", fb, 12, kb - 24).slice(0, 2).forEach((z, i) => zeichne(z, R + 12, y - 35 - i * 14, { font: fb, g: 12, farbe: C.weiss }));
-    if (e0) zeichne(`${fd(e0.von)} – ${fd(e0.bis)}`, R + 12, y - kh + 12, { g: 8, farbe: C.weiss });
+    umbruch(s0 ? s0.titel : "Kein Einsatz geplant", fb, 11.5, kb - 24).slice(0, 2).forEach((z, i) => zeichne(z, R + 12, y - 33 - i * 12.5, { font: fb, g: 11.5, farbe: C.weiss }));
+    if (e0) zeichne(`${fd(e0.von)} – ${fd(e0.bis)}`, R + 12, y - kh + 9, { g: 8, farbe: C.weiss });
     const rb = (INNEN - kb - 3 * 8) / 3;
     typen.forEach((t, k) => {
       const xx = R + kb + 8 + k * (rb + 8), c = zaehle(p, t);
@@ -215,6 +245,35 @@ export async function baueBericht(katalog: Katalog, plaene: Plan[], stichtag: st
       balken(xx + 10, y - kh + 12, rb - 20, c.n ? c.ok / c.n : 0, farbeTyp(t));
     });
     y -= kh + 14;
+
+    // Ausbildungszeit und Machbarkeit
+    if (p && (p.beginn || p.ende || (p.status && p.status !== "regulaer"))) {
+      abschnitt("Ausbildungszeit", unter, 30);
+      const st = p.status || "regulaer";
+      zeichne(`Beginn ${p.beginn ? fd(p.beginn) : "–"} · reguläres Ende ${p.ende ? fd(p.ende) : "–"}${st !== "regulaer" && p.endeNeu ? " · neues Ende " + fd(p.endeNeu) : ""}`, R, y - 9, { g: 9 });
+      if (st !== "regulaer") pille(ASTATUS[st], B - R - w(ASTATUS[st], fb, 7.5) - 12, y - 9, st === "beendigung" ? C.rot : C.gelb, st === "beendigung" ? C.rotHell : C.gelbHell);
+      y -= 18;
+      const mb = machbar(p);
+      if (mb) {
+        const farbe = st === "beendigung" ? C.grau : mb.ampel === "rot" ? C.rot : mb.ampel === "gelb" ? C.gelb : C.gruen;
+        const grund = st === "beendigung" ? C.grauHell : mb.ampel === "rot" ? C.rotHell : mb.ampel === "gelb" ? C.gelbHell : C.gruenHell;
+        const kopfT = st === "beendigung" ? `Ausbildung endet vorzeitig am ${fd(mb.ziel)}. Bis dahin noch offen: ${mb.offen.length} Stationen.`
+          : `${{ gruen: "Machbar", gelb: "Knapp", rot: "So nicht machbar" }[mb.ampel]}: offene Stationen ca. ${wo(mb.bedarf)} Wochen, verfügbar bis ${fd(mb.ziel)} ca. ${wo(mb.verfuegbar)} Wochen im Betrieb (${Math.round(mb.anteil * 100)} %).`;
+        const zeilen2 = [...umbruch(kopfT, fb, 8.5, INNEN - 24)];
+        const rest = [
+          ...(mb.offen.length ? umbruch("Offen: " + mb.offen.map((x) => `${x.s.titel} (${wo(x.w)} Wo.)`).join(", "), f, 8, INNEN - 24) : []),
+          ...(mb.nachEnde.length ? umbruch("Einsätze nach dem Ende: " + mb.nachEnde.map((e) => `${station(e.stationId)?.titel || "?"} (${fd(e.von)})`).join(", "), f, 8, INNEN - 24) : []),
+        ];
+        const bh = 12 + zeilen2.length * 11 + rest.length * 10.5;
+        platz(bh + 6, unter);
+        rund(R, y - bh, INNEN, bh, 6, grund);
+        page.drawRectangle({ x: R, y: y - bh, width: 4, height: bh, color: farbe });
+        let yy = y - 14;
+        zeilen2.forEach((z) => { zeichne(z, R + 12, yy, { font: fb, g: 8.5, farbe: C.text }); yy -= 11; });
+        rest.forEach((z) => { zeichne(z, R + 12, yy, { g: 8, farbe: C.text }); yy -= 10.5; });
+        y -= bh + 12;
+      }
+    }
 
     for (const t of typen) {
       const l = stationen.filter((s) => s.typ === t);

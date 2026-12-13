@@ -38,6 +38,9 @@ td{padding:10px;border-top:1px solid var(--rand);font-size:15px;vertical-align:t
 button,.knopf{background:var(--akzent);color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:15px;font-weight:600;cursor:pointer;min-height:42px;font-family:inherit}
 button.zweit{background:#fff;color:var(--akzent);border:1px solid var(--rand)}
 button.rot{background:var(--rot)}
+.ampel{border-radius:10px;padding:12px 14px;margin:12px 0;font-size:14px;border-left:5px solid}
+.ampel.gruen{background:var(--gruen-hell);border-color:var(--gruen)}.ampel.gelb{background:var(--gelb-hell);border-color:var(--gelb)}.ampel.rot{background:var(--rot-hell);border-color:var(--rot)}.ampel.grau{background:var(--grau-hell);border-color:var(--grau)}
+.ampel ul{margin:6px 0 0;padding-left:18px}.pille.rotp{background:var(--rot-hell);color:var(--rot)}.pille.gelbp{background:var(--gelb-hell);color:var(--gelb)}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 label{display:block;font-size:14px;color:var(--grau);margin:10px 0 4px}
 input,select,textarea{width:100%;padding:10px;border:1px solid var(--rand);border-radius:8px;font-size:16px;font-family:inherit;background:#fff;color:var(--text)}
@@ -137,6 +140,43 @@ function hakenSpeichern(){
   }catch(e){} }, 800);
 }
 const lzKey = (eid, z) => "l:" + eid + ":" + z;
+/* Ausbildungszeit: Status und Machbarkeitsprüfung bei Verkürzung oder vorzeitiger Beendigung (nur Plandaten, keine Bewertung). */
+const ASTATUS = {regulaer:"Regulär", verkuerzung:"Verkürzung geplant", verkuerzt:"Verkürzt", beendigung:"Vorzeitige Beendigung"};
+const wochenZw = (a, b) => Math.max(0, (pd(b) - pd(a)) / (7 * 864e5));
+function dauerWochen(s){ const d = (s?.dauer || "").toLowerCase(); let m;
+  if((m = d.match(/(\d+)\s*woche/))) return {w:+m[1], g:false};
+  if((m = d.match(/(\d+)\s*tag/))) return {w:+m[1] / 5, g:false};
+  return {w:1, g:true}; }
+function zielEnde(p){ return p.status && p.status !== "regulaer" && p.endeNeu ? p.endeNeu : p.ende; }
+function machbarkeit(p, stand){
+  stand = stand || heute; const ziel = zielEnde(p); if(!ziel) return null;
+  const anteil = Math.min(100, Math.max(10, +p.betriebsanteil || 60)) / 100;
+  const l = p.einsaetze || [], er = p.erledigt || {};
+  const offen = []; let geschaetzt = false;
+  for(const s of stationen()){
+    if(er["s:"+s.id] || l.some(e => e.stationId === s.id && e.bis < stand)) continue;
+    const g = l.filter(e => e.stationId === s.id && e.bis >= stand);
+    if(g.length) offen.push({s, w:g.reduce((a,e) => a + wochenZw(e.von > stand ? e.von : stand, e.bis) + 1/7, 0), geplant:true});
+    else if(s.typ === "intern" && s.status === "aktiv"){ const d = dauerWochen(s); geschaetzt = geschaetzt || d.g; offen.push({s, w:d.w, geplant:false}); }
+  }
+  const bedarf = offen.reduce((a,x) => a + x.w, 0), verfuegbar = wochenZw(stand, ziel) * anteil;
+  const nachEnde = l.filter(e => e.bis > ziel);
+  const ampel = nachEnde.length || bedarf > verfuegbar ? "rot" : bedarf > verfuegbar * 0.8 ? "gelb" : "gruen";
+  return {ziel, bedarf, verfuegbar, offen, nachEnde, ampel, geschaetzt, anteil};
+}
+function machbarkeitHtml(p){
+  const m = machbarkeit(p);
+  if(!m) return `<div class="ampel grau">Ausbildungsbeginn und Ende eintragen, dann prüft das Tool, ob der Plan in die Zeit passt.</div>`;
+  const wo = x => (Math.round(x * 2) / 2).toLocaleString("de-DE");
+  const liste = m.offen.length ? `<ul>${m.offen.map(x => `<li>${esc(x.s.titel)}: ca. ${wo(x.w)} Wo.${x.geplant ? " (eingeplant)" : " (noch nicht eingeplant)"}</li>`).join("")}</ul>` : "";
+  const konflikt = m.nachEnde.length ? `<p style="margin:8px 0 0"><b>Einsätze nach dem Ende:</b> ${m.nachEnde.map(e => esc(station(e.stationId)?.titel || "?") + " (" + fd(e.von) + ")").join(", ")}. Bitte vorziehen oder streichen.</p>` : "";
+  if(p.status === "beendigung") return `<div class="ampel grau"><b>Ausbildung endet vorzeitig am ${fd(m.ziel)}.</b> Bis dahin noch offen: ${m.offen.length} Stationen.${liste}${konflikt}</div>`;
+  const kopf = {gruen:"Machbar", gelb:"Knapp", rot:"So nicht machbar"}[m.ampel];
+  return `<div class="ampel ${m.ampel}"><b>${kopf}:</b> Offene Stationen brauchen ca. ${wo(m.bedarf)} Wochen. Bis zum Ende am ${fd(m.ziel)} sind ca. ${wo(m.verfuegbar)} Wochen im Betrieb verfügbar (${Math.round(m.anteil*100)} % Betriebsanteil).${liste}${konflikt}
+    <p class="klein" style="margin:8px 0 0">Richtwert aus den Stationsdauern${m.geschaetzt ? ", teils geschätzt (1 Woche, wo keine Wochenzahl angegeben ist)" : ""}. Die Entscheidung trifft die Ausbildungsleitung.</p></div>`;
+}
+function statusPille(p){ if(!p.status || p.status === "regulaer") return ""; return `<span class="pille ${p.status === "beendigung" ? "rotp" : "gelbp"}">${esc(ASTATUS[p.status])}</span>`; }
+
 /* Startstand: was die Ausbildungsleitung als "bereits absolviert" einträgt (Teil des Plans, nur der Admin schreibt). */
 const vorErl = (p, sid, z) => !!(p && p.erledigt && (p.erledigt["s:"+sid] || (z !== undefined && p.erledigt["z:"+sid+":"+z])));
 function erledigtListe(p){
@@ -268,6 +308,9 @@ V.plan = () => {
    ${balken(alleSt ? fertig/alleSt : 0)}
    ${istAdmin ? "" : (() => { const gesamt = l.reduce((a,e) => { const c = checkStand(e); return {n:a.n+c.n, ok:a.ok+c.ok}; }, {n:0, ok:0}); const allg = (katalog.inhalte||[]).filter(i => !i.stationId); gesamt.n += allg.length; gesamt.ok += allg.filter(i => haken["i:"+i.id]).length;
      return `<p class="klein" style="margin-top:14px">Deine Checkliste: ${gesamt.ok} von ${gesamt.n} Punkten abgehakt</p>${balken(gesamt.n ? gesamt.ok/gesamt.n : 0, "var(--gruen)")}<p class="klein" style="margin:8px 0 0">Nur du siehst deine Häkchen.</p>`; })()}
+   ${zielEnde(p) ? `<p class="klein" style="margin-top:14px">Ausbildungsende: <b>${fd(zielEnde(p))}</b> ${statusPille(p)}</p>` : ""}
+   ${istAdmin && (zielEnde(p) || (p.status && p.status !== "regulaer")) ? machbarkeitHtml(p) : ""}
+   ${istAdmin && p.notiz ? `<p class="klein">Notiz: ${esc(p.notiz)}</p>` : ""}
    ${istAdmin ? `<div class="aktionen" style="margin-top:16px"><button data-neuer-einsatz="${esc(p.id)}">Einsatz planen</button><button class="zweit" data-startstand="${esc(p.id)}">Startstand erfassen</button></div>` : ""}</div></div>
   ${zeitleiste(l.map(e => ({lb:station(e.stationId)?.titel||"?", segs:[e]})))}
   ${(() => { const a = erledigtListe(p); return a.length ? `<h3 style="margin-top:22px">Bereits absolviert</h3><p class="klein" style="margin-top:0">Von der Ausbildungsleitung eingetragen: was ${istAdmin ? "sie oder er" : "du"} schon vor dem Start dieses Plans gemacht ${istAdmin ? "hat" : "hast"}.</p>
@@ -315,7 +358,7 @@ V.azubis = () => {
   const l = [...plaene].sort((a,b) => (a.name||"").localeCompare(b.name||"", "de"));
   return `<div class="kopf"><h2>Auszubildende</h2><div class="aktionen"><button class="zweit" data-bericht="laden">Monatsübersicht (PDF)</button><button class="zweit" data-bericht="test">Testversand an mich</button><button class="zweit" data-bericht="alle">Jetzt an alle senden</button><button data-azubi="">Auszubildende anlegen</button></div></div>
   <p class="hinweis">Beim Anlegen entstehen Login und Plan in einem Schritt. Das Startpasswort gibst du persönlich weiter. Alle Auszubildenden sehen nur ihren eigenen Plan. Wer nicht bei null anfängt: über „Startstand“ trägst du ein, welche Stationen und Lernziele schon erledigt sind.</p>
-  ${l.length ? `<table class="stapel"><thead><tr><th>Name</th><th>Login (E-Mail)</th><th>Beruf / Jahr</th><th>Einsätze</th><th>Bereits absolviert</th><th></th></tr></thead><tbody>${l.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.owner)}</td><td>${esc(p.beruf||"")}${p.jahr?" · "+esc(p.jahr)+". Jahr":""}</td><td>${(p.einsaetze||[]).length}</td><td>${(() => { const a = erledigtListe(p); const g = a.filter(x => x.ganz).length, t = a.length - g; return a.length ? `${g ? g + (g === 1 ? " Station" : " Stationen") : ""}${g && t ? ", " : ""}${t ? t + " teilweise" : ""}` : "–"; })()}</td><td><div class="aktionen"><button class="zweit" data-azubi="${esc(p.id)}">Bearbeiten</button><button class="zweit" data-startstand="${esc(p.id)}">Startstand</button></div></td></tr>`).join("")}</tbody></table>` : leer("Noch keine Auszubildenden angelegt.","")}`;
+  ${l.length ? `<table class="stapel"><thead><tr><th>Name</th><th>Login (E-Mail)</th><th>Beruf / Jahr</th><th>Ausbildungsende</th><th>Einsätze</th><th>Bereits absolviert</th><th></th></tr></thead><tbody>${l.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.owner)}</td><td>${esc(p.beruf||"")}${p.jahr?" · "+esc(p.jahr)+". Jahr":""}</td><td>${zielEnde(p) ? fd(zielEnde(p)) : "–"} ${statusPille(p)}${(() => { const m = machbarkeit(p); return m && p.status !== "beendigung" && m.ampel !== "gruen" ? `<span class="pille ${m.ampel === "rot" ? "rotp" : "gelbp"}">${m.ampel === "rot" ? "nicht machbar" : "knapp"}</span>` : ""; })()}</td><td>${(p.einsaetze||[]).length}</td><td>${(() => { const a = erledigtListe(p); const g = a.filter(x => x.ganz).length, t = a.length - g; return a.length ? `${g ? g + (g === 1 ? " Station" : " Stationen") : ""}${g && t ? ", " : ""}${t ? t + " teilweise" : ""}` : "–"; })()}</td><td><div class="aktionen"><button class="zweit" data-azubi="${esc(p.id)}">Bearbeiten</button><button class="zweit" data-startstand="${esc(p.id)}">Startstand</button></div></td></tr>`).join("")}</tbody></table>` : leer("Noch keine Auszubildenden angelegt.","")}`;
 };
 V.info = () => `<div class="prosa"><h2>Hinweise</h2>
   ${katalog.hinweise ? `<p>${esc(katalog.hinweise)}</p>` : ""}
@@ -451,14 +494,23 @@ function bearbeiteAzubi(id){
   <label for="fM">E-Mail (wird zum Login)</label><input type="email" id="fM" required value="${esc(p.owner)}" ${id?"readonly":""}>
   <label for="fN">Name (Anzeige)</label><input id="fN" required value="${esc(p.name||"")}">
   <div class="zwei"><div><label for="fB">Ausbildungsberuf</label><input id="fB" value="${esc(p.beruf||"")}"></div><div><label for="fJ">Ausbildungsjahr</label><input id="fJ" value="${esc(p.jahr||"")}"></div></div>
+  <h3 style="margin-top:18px">Ausbildungszeit</h3>
+  <div class="zwei"><div><label for="fAB">Beginn</label><input type="date" id="fAB" value="${esc(p.beginn||"")}"></div><div><label for="fAE">Reguläres Ende</label><input type="date" id="fAE" value="${esc(p.ende||"")}"></div></div>
+  <div class="zwei"><div><label for="fAS">Status</label><select id="fAS">${Object.entries(ASTATUS).map(([k,v]) => `<option value="${k}" ${(p.status||"regulaer")===k?"selected":""}>${v}</option>`).join("")}</select></div><div><label for="fAN">Neues Ende (bei Verkürzung oder Beendigung)</label><input type="date" id="fAN" value="${esc(p.endeNeu||"")}"></div></div>
+  <div class="zwei"><div><label for="fAA">Betriebsanteil in % (ohne Berufsschule, Urlaub)</label><input type="number" min="10" max="100" id="fAA" value="${esc(p.betriebsanteil||60)}"></div><div><label for="fAH">Notiz (wird der Person im Tool nicht angezeigt)</label><input id="fAH" value="${esc(p.notiz||"")}"></div></div>
+  <div id="mbBox"></div>
   ${id?`<p style="margin-top:14px"><button type="button" class="zweit" id="pwNeu">Neues Passwort vergeben</button></p><p class="klein">Löschen entfernt Plan und Login.</p>`:`<p class="klein">Ein sicheres Startpasswort wird automatisch erzeugt und nach dem Speichern angezeigt.</p>`}${fuss(!!id)}</form>`);
+  const zeit = () => ({beginn:$("fAB").value, ende:$("fAE").value, status:$("fAS").value, endeNeu:$("fAN").value, betriebsanteil:+$("fAA").value || 60, notiz:$("fAH").value.trim()});
+  const mbNeu = () => { $("mbBox").innerHTML = machbarkeitHtml({...p, ...zeit()}); };
+  ["fAB","fAE","fAS","fAN","fAA"].forEach(k => $(k).addEventListener("input", mbNeu)); $("fAS").addEventListener("change", mbNeu); mbNeu();
   $("f").onsubmit = async ev => { ev.preventDefault(); const m = $("fM").value.trim().toLowerCase();
+    const z = zeit(); if(z.status !== "regulaer" && !z.endeNeu) return toast("Bitte das neue Ende eintragen");
     if(!id && plaene.some(x => (x.owner||"").toLowerCase() === m)) return toast("Für diese E-Mail gibt es schon einen Plan");
     let pw = null;
     if(!id){ pw = neuesPasswort(); const z = await zugang("anlegen", {email:m, passwort:pw});
       if(z.fehler && !z.vorhanden){ toast(z.fehler); return; } if(z.vorhanden) pw = null; }
     const n = id ? p : {id:"plan:"+m, owner:m, version:0, einsaetze:[]};
-    const alt = {name:n.name, beruf:n.beruf, jahr:n.jahr}; Object.assign(n, {name:$("fN").value.trim(), beruf:$("fB").value.trim(), jahr:$("fJ").value.trim()});
+    const alt = {name:n.name, beruf:n.beruf, jahr:n.jahr, beginn:n.beginn, ende:n.ende, status:n.status, endeNeu:n.endeNeu, betriebsanteil:n.betriebsanteil, notiz:n.notiz}; Object.assign(n, {name:$("fN").value.trim(), beruf:$("fB").value.trim(), jahr:$("fJ").value.trim()}, z);
     if(!id) plaene.push(n);
     if(await speicherePlan(n)){ wahl = n.id; if(pw && serverAktiv) zeigePasswort(m, pw, (n.name||m)+" ist angelegt. Diese Zugangsdaten bitte weitergeben:"); else { schliesse(); if(!id && serverAktiv) toast("Plan angelegt, der Login bestand schon"); } }
     else if(!id) plaene.splice(plaene.indexOf(n), 1); else Object.assign(n, alt); };
