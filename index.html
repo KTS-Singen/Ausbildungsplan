@@ -290,7 +290,7 @@ async function speichereZeile(id, owner, daten, version){
   if(!rows.length){ toast("Jemand hat zwischenzeitlich gespeichert. Seite wird neu geladen."); setTimeout(() => location.reload(), 1500); return null; }
   return rows[0].version;
 }
-async function speichereKatalog(){ const v = await speichereZeile("katalog", null, katalog, katVer); if(v){ katVer = v; ["info","inhalte","stationen"].forEach(selbstGesehen); render(); toast("Gespeichert"); return true; } return false; }
+async function speichereKatalog(){ const v = await speichereZeile("katalog", null, katalog, katVer); if(v){ katVer = v; ["info","inhalte","stationen","reise"].forEach(selbstGesehen); render(); toast("Gespeichert"); return true; } return false; }
 /* ---------- „Neu“-Markierungen ----------
    Wann jemand zuletzt in einen Reiter geschaut hat, speichert nur die Person selbst:
    Auszubildende in ihrer privaten Checkliste (die Leitung kann sie nicht lesen), die Leitung im eigenen Browser.
@@ -314,7 +314,8 @@ function gesehenSpeichern(){
 }
 function letzteAenderung(tab){
   const mx = l => l.reduce((m, x) => x && x > m ? x : m, "");
-  if(tab === "info") return mx([...(katalog.hinweisKarten||[]).map(h => h.geaendert), katalog.teamziel && katalog.teamziel.geaendert]);
+  if(tab === "info") return mx((katalog.hinweisKarten||[]).map(h => h.geaendert));
+  if(tab === "reise") return (katalog.teamziel && katalog.teamziel.aktiv && katalog.teamziel.geaendert) || "";
   if(tab === "inhalte") return mx((katalog.inhalte||[]).map(i => i.geaendert));
   if(tab === "stationen") return mx((katalog.stationen||[]).map(x => x.geaendert));
   if(tab === "plan") return mx(plaene.map(p => p.planGeaendert));
@@ -323,7 +324,7 @@ function letzteAenderung(tab){
 const istNeu = (tab, zeit) => !!(zeit && !vorschau && gesehenAlt[tab] && zeit > gesehenAlt[tab]);
 const neuPille = (tab, zeit) => istNeu(tab, zeit) ? '<span class="pille neu">Neu</span>' : "";
 function markiereGesehen(tab){
-  if(!gesehen || vorschau || !["plan","stationen","inhalte","info"].includes(tab)) return;
+  if(!gesehen || vorschau || !["plan","stationen","inhalte","info","reise"].includes(tab)) return;
   const l = letzteAenderung(tab); if(l && l > (gesehen[tab]||"")){ gesehen[tab] = jetztIso(); gesehenSpeichern(); }
   navMarken();
 }
@@ -363,13 +364,13 @@ function start(){
   if($("pwa")) $("pwa").onclick = () => passwortAendern(false);
   if(serverAktiv && sitzung() && sitzung().pwa) setTimeout(() => passwortAendern(true), 0);
   $("saison").textContent = katalog.stand ? "Stand " + fd(katalog.stand) : "";
-  const tabs = [["plan", istAdmin ? "Zeitpläne" : "Mein Plan"], ["stationen","Stationen"], ["inhalte","Lerninhalte"], ...(istAdmin ? [["azubis","Auszubildende"]] : []), ["info","Hinweise"]];
+  const tabs = [["plan", istAdmin ? "Zeitpläne" : "Mein Plan"], ["stationen","Stationen"], ["inhalte","Lerninhalte"], ...(istAdmin || (katalog.teamziel && katalog.teamziel.aktiv) ? [["reise","Bildungsreise"]] : []), ...(istAdmin ? [["azubis","Auszubildende"]] : []), ["info","Hinweise"]];
   $("nav").innerHTML = tabs.map(([k,t]) => `<a href="#${k}" data-tab="${k}">${t}</a>`).join("");
   render();
 }
 function render(){
   if(!katalog) return;
-  let v = (location.hash||"#plan").slice(1); if(!V[v] || (v === "azubis" && !istAdmin)) v = "plan";
+  let v = (location.hash||"#plan").slice(1); if(!V[v] || (v === "azubis" && !istAdmin) || (v === "reise" && !istAdmin && !(katalog.teamziel && katalog.teamziel.aktiv))) v = "plan";
   for(const a of $("nav").children) a.classList.toggle("aktiv", a.dataset.tab === v);
   $("main").innerHTML = (vorschau ? `<div class="ampel gelb" style="margin-bottom:16px"><b>Vorschau: So sieht ${esc(vorschau.name||vorschau.owner)} das Tool.</b> Du siehst dieselben Seiten wie die Person. Ihre privaten Häkchen werden nicht geladen, hier ist die Checkliste deshalb leer. Was du hier anklickst, wird nicht gespeichert. <button class="zweit" data-vorschauende="1" style="margin-left:8px">Vorschau beenden</button></div>` : "") + V[v]();
   if($("tzBox")) ladeTeamziel();
@@ -382,7 +383,7 @@ V.plan = () => {
   const sortiert = [...plaene].sort((a,b) => (a.name||a.owner||"").localeCompare(b.name||b.owner||"", "de"));
   if(!wahl || (wahl !== "alle" && !plaene.find(p => p.id === wahl))) wahl = sortiert[0].id;
   const auswahl = istAdmin ? `<div class="aktionen" style="margin-bottom:14px">${sortiert.map(p => `<button class="${wahl===p.id?"":"zweit"}" data-wahl="${esc(p.id)}">${esc(p.name||p.owner)}</button>`).join("")}<button class="${wahl==="alle"?"":"zweit"}" data-wahl="alle">Alle</button></div>` : "";
-  if(wahl === "alle") return `<h2>Wer ist wann wo</h2>${auswahl}${teamzielHtml()}${zeitleiste(sortiert.map(p => ({lb:p.name||p.owner, segs:sortE(p.einsaetze), abw:p.abwesenheiten||[]})))}`;
+  if(wahl === "alle") return `<h2>Wer ist wann wo</h2>${auswahl}${zeitleiste(sortiert.map(p => ({lb:p.name||p.owner, segs:sortE(p.einsaetze), abw:p.abwesenheiten||[]})))}`;
   const p = plaene.find(x => x.id === wahl); const l = sortE(p.einsaetze);
   const akt = l.find(e => e.von <= heute && heute <= e.bis) || l.find(e => e.von > heute); const s = akt && station(akt.stationId);
   const abwJetzt = (p.abwesenheiten||[]).find(x => x.von <= heute && heute <= x.bis);
@@ -390,7 +391,6 @@ V.plan = () => {
   const fertig = l.filter(e => e.bis < heute || (vorErl(p, e.stationId) && e.von <= heute)).length + vorher, alleSt = l.length + vorher;
   return `<h2>${istAdmin ? "Plan von " + esc(p.name||p.owner) : "Hallo" + (p.name ? " " + esc(p.name) : "")}</h2>${auswahl}${istAdmin ? `<p style="margin:-4px 0 14px"><button class="zweit" data-vorschau="${esc(p.id)}">So sieht ${esc(p.name||p.owner)} das Tool</button></p>` : ""}
   ${istNeu("plan", p.planGeaendert) ? `<div class="karte hk hk-wichtig ist-neu" style="margin-bottom:12px"><b>Achtung, ${istAdmin ? "dieser Plan" : "dein Zeitplan"} hat sich geändert</b> (${new Date(p.planGeaendert).toLocaleDateString("de-DE")}). Geänderte Einsätze sind unten mit „geändert“ markiert.</div>` : ""}
-  ${teamzielHtml()}
   ${abwJetzt ? `<div class="karte hk hk-info" style="margin-bottom:12px"><b>${istAdmin ? "Gerade" : "Du bist gerade"}: ${esc(ABW[abwJetzt.art])}</b>${abwJetzt.notiz ? " · " + esc(abwJetzt.notiz) : ""} · ${fd(abwJetzt.von)} bis ${fd(abwJetzt.bis)}</div>` : ""}
   <div class="held"><div class="naechste">${akt ? `<div class="k">${akt.von <= heute ? "Aktuell" : "Als Nächstes"}</div><div class="t">${esc(s?.titel||"Station")}</div>
     <dl><dt>Wann</dt><dd>${fd(akt.von)} bis ${fd(akt.bis)}</dd><dt>Wo</dt><dd>${esc(akt.ort||s?.ort||"–")}</dd><dt>Ansprechpartner</dt><dd>${esc(s?.ansprech||"–")}</dd>${akt.hinweis?`<dt>Hinweis</dt><dd>${esc(akt.hinweis)}</dd>`:""}</dl>
@@ -474,8 +474,10 @@ const HINWEISE_START = [
 const quelleHtml = q => { if(!q || !/^https:\/\//i.test(q)) return ""; let host = q; try { host = new URL(q).hostname.replace(/^www\./,""); } catch(e){ return ""; } return `<p class="klein quelle">Quelle: <a href="${esc(q)}" target="_blank" rel="noopener noreferrer">${esc(host)}</a></p>`; };
 const hinweisListe = () => { if(Array.isArray(katalog.hinweisKarten)) return katalog.hinweisKarten;
   const l = JSON.parse(JSON.stringify(HINWEISE_START)); if(katalog.hinweise) l.unshift({id:"h0", art:"info", titel:"Hinweis", text:katalog.hinweise}); return l; };
-V.info = () => { const tz = katalog.teamziel && katalog.teamziel.aktiv ? [{id:"", art:"team", titel:"Unser Teamziel: " + katalog.teamziel.titel, text:teamzielErklaerung(katalog.teamziel)}] : [];
-  const l = [...tz, ...hinweisListe().filter(h => istAdmin || h.art !== "admin")];
+V.reise = () => { const t = katalog.teamziel;
+  return `<div class="kopf"><h2>Bildungsreise</h2></div>${teamzielHtml()}${t && t.aktiv ? `<div class="karte hk hk-team"><span class="pille extern">So funktioniert es</span><h3>Bildungsreise und Teamziel</h3><p>${esc(teamzielErklaerung(t))}</p></div>` : ""}`; };
+V.info = () => {
+  const l = [...hinweisListe().filter(h => istAdmin || h.art !== "admin")];
   return `<div class="kopf"><h2>Hinweise</h2>${istAdmin ? '<button data-hinweis="">Hinweis hinzufügen</button>' : ""}</div>
   ${l.length ? `<div class="raster">${l.map(h => `<div class="karte hk hk-${esc(h.art)} ${istNeu("info", h.art === "team" ? (katalog.teamziel||{}).geaendert : h.geaendert) ? "ist-neu" : ""}">${neuPille("info", h.art === "team" ? (katalog.teamziel||{}).geaendert : h.geaendert)}<span class="pille ${h.art === "wichtig" ? "rotp" : h.art === "tipp" ? "ok" : h.art === "admin" ? "grau" : "extern"}">${esc(h.art === "team" ? "Teamziel" : HART[h.art]||"Hinweis")}</span><h3>${esc(h.titel)}</h3><p>${esc(h.text)}</p>${quelleHtml(h.quelle)}${istAdmin && h.art === "team" ? `<p style="margin:12px 0 0"><button class="zweit" data-teamziel="1">Teamziel bearbeiten</button></p>` : istAdmin ? `<p style="margin:12px 0 0"><button class="zweit" data-hinweis="${esc(h.id)}">Bearbeiten</button></p>` : ""}</div>`).join("")}</div>` : leer("Noch keine Hinweise.", "")}`; };
 function bearbeiteHinweis(id){
@@ -565,7 +567,7 @@ function teamzielHtml(){
   return `<div class="karte team-k tz" style="margin-bottom:14px" id="tzBox">
     <div class="tz-kopf"><span class="pille extern">Teamziel ${fd(t.von)} – ${fd(t.bis)}</span><h3>${esc(t.titel)}</h3>${istAdmin ? '<button class="zweit" data-teamziel="1">Bearbeiten</button>' : ""}</div>
     <div id="tzStand" class="klein">lade Stand …</div>
-    <p class="klein tz-fuss">${t.text ? esc(t.text) + " " : ""}Die Bildungsreise findet in jedem Fall statt: Planung im 1. Quartal ${jahr}, Reise im 2. oder 3. Quartal ${jahr}. <a href="#info">So funktioniert das Teamziel</a>${t.budget ? " · " + esc(t.budget) : ""}</p></div>`;
+    <p class="klein tz-fuss">${t.text ? esc(t.text) + " " : ""}Die Bildungsreise findet in jedem Fall statt: Planung im 1. Quartal ${jahr}, Reise im 2. oder 3. Quartal ${jahr}.${t.budget ? " · " + esc(t.budget) : ""}</p></div>`;
 }
 async function ladeTeamziel(){
   const t = katalog.teamziel; const el = $("tzStand"); if(!t || !el) return;
