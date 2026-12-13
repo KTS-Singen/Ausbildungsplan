@@ -64,6 +64,8 @@ ul.lz input{width:auto;margin-top:4px}
 .balken{z-index:1}
 .hk{border-left:5px solid var(--akzent)}.hk-wichtig{border-left-color:var(--rot,#b3261e)}.hk-tipp{border-left-color:var(--gruen)}.hk-info{border-left-color:var(--lila)}.hk-team{border-left-color:var(--lila);background:linear-gradient(135deg,#fff,#f3f1fb);grid-column:1/-1}.hk-admin{border-left-color:var(--grau);background:#faf8f9}
 .hk h3{margin:6px 0 6px}.hk p{margin:0;white-space:pre-line}
+.nav-neu{display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;background:var(--rot,#b3261e);color:#fff;font-size:10px;font-weight:800;text-transform:uppercase;vertical-align:2px}
+.pille.neu{background:var(--rot,#b3261e);color:#fff}.ist-neu{box-shadow:0 0 0 2px #f2c1bd}.zeile-neu td{background:#fff4f3}
 .team-k{background:linear-gradient(135deg,#f4eef3,#ecebf7);border-color:#ddd5e6}
 .tz-kopf{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.tz-kopf h3{margin:0}.tz-kopf button{margin-left:auto}
 .tz-grid{display:grid;grid-template-columns:140px 1fr;gap:22px;align-items:center;margin-top:10px}.tz-ring{width:140px;height:140px}
@@ -257,7 +259,7 @@ async function laden(){
   if(!serverAktiv){
     katalog = JSON.parse(JSON.stringify(START)); plaene = JSON.parse(JSON.stringify(DEMO_PLAENE)); mail = "Demo"; istAdmin = new URLSearchParams(location.search).get("demo") !== "azubi";
     if(!istAdmin) plaene = plaene.slice(0,1);
-    hakenLokal(); return start();
+    hakenLokal(); gesehenLaden(); return start();
   }
   const s = sitzung(); if(!s) return zeigeLogin();
   mail = s.email || ""; istAdmin = [ADMIN_EMAIL, ...WEITERE_ADMINS].some(a => a && a.toLowerCase() === mail.toLowerCase());
@@ -273,6 +275,7 @@ async function laden(){
     } else katalog = {stationen:[], inhalte:[], hinweise:""};
     plaene = rows.filter(x => x.id !== "katalog").map(x => ({id:x.id, owner:x.owner, version:x.version, ...x.daten}));
     await hakenLaden();
+    gesehenLaden();
     start();
   }catch(e){ if(e.message !== "login") $("main").innerHTML = '<div class="karte"><h3>Keine Verbindung zum Server.</h3><p class="klein">Bitte später erneut versuchen.</p></div>'; }
 }
@@ -287,11 +290,60 @@ async function speichereZeile(id, owner, daten, version){
   if(!rows.length){ toast("Jemand hat zwischenzeitlich gespeichert. Seite wird neu geladen."); setTimeout(() => location.reload(), 1500); return null; }
   return rows[0].version;
 }
-async function speichereKatalog(){ const v = await speichereZeile("katalog", null, katalog, katVer); if(v){ katVer = v; render(); toast("Gespeichert"); return true; } return false; }
+async function speichereKatalog(){ const v = await speichereZeile("katalog", null, katalog, katVer); if(v){ katVer = v; ["info","inhalte","stationen"].forEach(selbstGesehen); render(); toast("Gespeichert"); return true; } return false; }
+/* ---------- „Neu“-Markierungen ----------
+   Wann jemand zuletzt in einen Reiter geschaut hat, speichert nur die Person selbst:
+   Auszubildende in ihrer privaten Checkliste (die Leitung kann sie nicht lesen), die Leitung im eigenen Browser.
+   Es gibt also kein Lese-Tracking für die Ausbildungsleitung. */
+const jetztIso = () => new Date().toISOString();
+let gesehen = null, gesehenAlt = {};
+const planSchnapp = new Map();
+const schnapp = p => JSON.stringify({e:(p.einsaetze||[]).map(e => [e.id, e.stationId, e.von, e.bis, e.ort||"", e.hinweis||""]), a:(p.abwesenheiten||[]).map(a => [a.id, a.art, a.von, a.bis])});
+function gesehenLaden(){
+  if(vorschau || istAdmin) return;   // Markierungen nur für Auszubildende
+  let g = null;
+  try{ g = istAdmin || !serverAktiv ? JSON.parse(localStorage.getItem("kts_gesehen:" + (mail||"demo").toLowerCase()) || "null") : haken._gesehen; }catch(e){}
+  if(!g){ const t = jetztIso(); g = {plan:t, stationen:t, inhalte:t, info:t}; gesehen = g; gesehenSpeichern(); }
+  gesehen = g; gesehenAlt = {...g};
+  for(const p of plaene) planSchnapp.set(p.id, schnapp(p));
+}
+function gesehenSpeichern(){
+  if(vorschau || !gesehen) return;
+  if(istAdmin || !serverAktiv){ try{ localStorage.setItem("kts_gesehen:" + (mail||"demo").toLowerCase(), JSON.stringify(gesehen)); }catch(e){} }
+  else { haken._gesehen = gesehen; hakenSpeichern(); }
+}
+function letzteAenderung(tab){
+  const mx = l => l.reduce((m, x) => x && x > m ? x : m, "");
+  if(tab === "info") return mx([...(katalog.hinweisKarten||[]).map(h => h.geaendert), katalog.teamziel && katalog.teamziel.geaendert]);
+  if(tab === "inhalte") return mx((katalog.inhalte||[]).map(i => i.geaendert));
+  if(tab === "stationen") return mx((katalog.stationen||[]).map(x => x.geaendert));
+  if(tab === "plan") return mx(plaene.map(p => p.planGeaendert));
+  return "";
+}
+const istNeu = (tab, zeit) => !!(zeit && !vorschau && gesehenAlt[tab] && zeit > gesehenAlt[tab]);
+const neuPille = (tab, zeit) => istNeu(tab, zeit) ? '<span class="pille neu">Neu</span>' : "";
+function markiereGesehen(tab){
+  if(!gesehen || vorschau || !["plan","stationen","inhalte","info"].includes(tab)) return;
+  const l = letzteAenderung(tab); if(l && l > (gesehen[tab]||"")){ gesehen[tab] = jetztIso(); gesehenSpeichern(); }
+  navMarken();
+}
+function navMarken(){
+  for(const a of $("nav").children){ const t = a.dataset.tab, l = letzteAenderung(t);
+    const neu = !vorschau && gesehen && l && l > (gesehen[t]||""); const m = a.querySelector(".nav-neu");
+    if(neu && !m) a.insertAdjacentHTML("beforeend", '<span class="nav-neu" title="Hier hat sich etwas geändert">neu</span>'); else if(!neu && m) m.remove(); }
+}
+// eigene Änderungen sollen bei einem selbst nicht als „neu“ auftauchen
+function selbstGesehen(tab){ if(gesehen && !vorschau){ gesehen[tab] = jetztIso(); gesehenSpeichern(); } }
+
 async function speicherePlan(p){
+  const alt = planSchnapp.get(p.id), neu = schnapp(p);
+  if(alt !== neu){ const t = jetztIso(); let altE = []; try{ altE = JSON.parse(alt || "{}").e || []; }catch(e){}
+    const m = new Map(altE.map(x => [x[0], x.join("|")]));
+    for(const e of (p.einsaetze||[])){ const k = [e.id, e.stationId, e.von, e.bis, e.ort||"", e.hinweis||""].join("|"); if(m.get(e.id) !== k) e.geaendert = t; }
+    p.planGeaendert = t; }
   const {id, owner, version, ...daten} = p;
   const v = await speichereZeile(id, owner, daten, version || 0);
-  if(v){ p.version = v; render(); toast("Gespeichert"); return true; } return false;
+  if(v){ p.version = v; planSchnapp.set(p.id, schnapp(p)); selbstGesehen("plan"); render(); toast("Gespeichert"); return true; } return false;
 }
 async function loescheZeile(id){
   if(!serverAktiv) return true;
@@ -321,6 +373,7 @@ function render(){
   for(const a of $("nav").children) a.classList.toggle("aktiv", a.dataset.tab === v);
   $("main").innerHTML = (vorschau ? `<div class="ampel gelb" style="margin-bottom:16px"><b>Vorschau: So sieht ${esc(vorschau.name||vorschau.owner)} das Tool.</b> Du siehst dieselben Seiten wie die Person. Ihre privaten Häkchen werden nicht geladen, hier ist die Checkliste deshalb leer. Was du hier anklickst, wird nicht gespeichert. <button class="zweit" data-vorschauende="1" style="margin-left:8px">Vorschau beenden</button></div>` : "") + V[v]();
   if($("tzBox")) ladeTeamziel();
+  markiereGesehen(v);
 }
 window.addEventListener("hashchange", render);
 
@@ -336,6 +389,7 @@ V.plan = () => {
   const vorher = erledigtListe(p).filter(x => x.ganz && !l.some(e => e.stationId === x.s.id)).length;
   const fertig = l.filter(e => e.bis < heute || (vorErl(p, e.stationId) && e.von <= heute)).length + vorher, alleSt = l.length + vorher;
   return `<h2>${istAdmin ? "Plan von " + esc(p.name||p.owner) : "Hallo" + (p.name ? " " + esc(p.name) : "")}</h2>${auswahl}${istAdmin ? `<p style="margin:-4px 0 14px"><button class="zweit" data-vorschau="${esc(p.id)}">So sieht ${esc(p.name||p.owner)} das Tool</button></p>` : ""}
+  ${istNeu("plan", p.planGeaendert) ? `<div class="karte hk hk-wichtig ist-neu" style="margin-bottom:12px"><b>Achtung, ${istAdmin ? "dieser Plan" : "dein Zeitplan"} hat sich geändert</b> (${new Date(p.planGeaendert).toLocaleDateString("de-DE")}). Geänderte Einsätze sind unten mit „geändert“ markiert.</div>` : ""}
   ${teamzielHtml()}
   ${abwJetzt ? `<div class="karte hk hk-info" style="margin-bottom:12px"><b>${istAdmin ? "Gerade" : "Du bist gerade"}: ${esc(ABW[abwJetzt.art])}</b>${abwJetzt.notiz ? " · " + esc(abwJetzt.notiz) : ""} · ${fd(abwJetzt.von)} bis ${fd(abwJetzt.bis)}</div>` : ""}
   <div class="held"><div class="naechste">${akt ? `<div class="k">${akt.von <= heute ? "Aktuell" : "Als Nächstes"}</div><div class="t">${esc(s?.titel||"Station")}</div>
@@ -354,7 +408,7 @@ V.plan = () => {
   ${(() => { const a = erledigtListe(p); return a.length ? `<h3 style="margin-top:22px">Erledigt (von der Ausbildungsleitung bestätigt)</h3><p class="klein" style="margin-top:0">Eingetragen von der Ausbildungsleitung, zum Beispiel nach einem Feedbackgespräch oder für Stationen vor dem Start dieses Plans.</p>
     <div class="raster">${a.map(x => `<div class="karte"><span class="pille ok">${x.ganz ? "komplett" : x.z.length + " von " + x.gesamt + " Lernzielen"}</span><h3>${esc(x.s.titel)}</h3>${x.ganz ? "" : `<ul class="lz">${x.z.map(z => `<li>✓ <span>${esc(z)}</span></li>`).join("")}</ul>`}</div>`).join("")}</div>` : ""; })()}
   ${l.length ? `<h3 style="margin-top:22px">Alle Einsätze</h3><table class="stapel"><thead><tr><th>Station</th><th>Zeitraum</th><th>Ort</th><th>Status</th>${istAdmin ? "" : "<th>Checkliste</th>"}</tr></thead><tbody>${l.map(e => { const s = station(e.stationId); const st = e.bis < heute ? ["abgeschlossen","grau"] : e.von <= heute ? ["läuft","ok"] : ["geplant","intern"];
-    return `<tr><td><a href="#plan" data-einsatz="${esc(e.id)}">${esc(s?.titel||"?")}</a></td><td>${fd(e.von)} – ${fd(e.bis)}</td><td>${esc(e.ort||s?.ort||"")}</td><td><span class="pille ${st[1]}">${st[0]}</span></td>${istAdmin ? "" : (() => { const c = checkStand(e); return `<td>${c.n ? `<span class="pille ${c.ok===c.n?"ok":"grau"}">${c.ok} / ${c.n}</span>` : ""}</td>`; })()}</tr>`; }).join("")}</tbody></table>` : ""}`;
+    return `<tr class="${istNeu("plan", e.geaendert) ? "zeile-neu" : ""}"><td><a href="#plan" data-einsatz="${esc(e.id)}">${esc(s?.titel||"?")}</a>${istNeu("plan", e.geaendert) ? ' <span class="pille neu">geändert</span>' : ""}</td><td>${fd(e.von)} – ${fd(e.bis)}</td><td>${esc(e.ort||s?.ort||"")}</td><td><span class="pille ${st[1]}">${st[0]}</span></td>${istAdmin ? "" : (() => { const c = checkStand(e); return `<td>${c.n ? `<span class="pille ${c.ok===c.n?"ok":"grau"}">${c.ok} / ${c.n}</span>` : ""}</td>`; })()}</tr>`; }).join("")}</tbody></table>` : ""}`;
 };
 function balken(q, farbe){ return `<div style="height:8px;background:var(--grau-hell);border-radius:99px;overflow:hidden"><div style="height:100%;width:${Math.round(q*100)}%;background:${farbe||"var(--akzent)"}"></div></div>`; }
 function zeitleiste(zeilen){
@@ -373,7 +427,7 @@ function zeitleiste(zeilen){
 }
 V.stationen = () => {
   const l = stationen();
-  const karte = s => `<div class="karte"><div><span class="pille ${esc(s.typ)}">${TYP[s.typ]||""}</span><span class="pille ${s.status==="aktiv"?"ok":"grau"}">${s.status==="aktiv"?"läuft":"in Vorbereitung"}</span></div>
+  const karte = s => `<div class="karte ${istNeu("stationen", s.geaendert) ? "ist-neu" : ""}"><div>${neuPille("stationen", s.geaendert)}<span class="pille ${esc(s.typ)}">${TYP[s.typ]||""}</span><span class="pille ${s.status==="aktiv"?"ok":"grau"}">${s.status==="aktiv"?"läuft":"in Vorbereitung"}</span></div>
     <h3>${esc(s.titel)}</h3><p class="klein" style="margin:0">${esc(s.ort||"")}${s.dauer?" · "+esc(s.dauer):""}${s.ansprech?" · "+esc(s.ansprech):""}</p>
     ${s.beschreibung?`<p style="margin:8px 0 0;font-size:15px">${esc(s.beschreibung)}</p>`:""}
     <p class="klein" style="margin:10px 0 0">Was du hier lernst:</p><ul class="lz">${(s.lz||[]).map(z => `<li>· ${esc(z)}</li>`).join("")}</ul>
@@ -388,7 +442,7 @@ V.inhalte = () => {
   const sicher = u => /^https:\/\//.test(u||"") || /^[\w\-./]+$/.test(u||"");
   return `<div class="kopf"><h2>Lerninhalte</h2>${istAdmin?'<button data-inhalt="">Inhalt hinzufügen</button>':""}</div>
   ${istAdmin ? `<p class="hinweis">Die Häkchen sind die persönliche Checkliste der Auszubildenden. Als Admin siehst du sie bewusst nicht.</p>` : `<p class="hinweis">Deine Checkliste: Hake ab, was du angesehen oder erledigt hast. Nur du siehst deine Häkchen, auch die Ausbildungsleitung nicht.</p>`}
-  ${l.length ? [...grp.entries()].map(([k,g]) => `<h3 style="margin-top:18px">${esc(k ? station(k)?.titel||"Station" : "Für alle")}</h3><div class="raster">${g.map(i => `<div class="karte">
+  ${l.length ? [...grp.entries()].map(([k,g]) => `<h3 style="margin-top:18px">${esc(k ? station(k)?.titel||"Station" : "Für alle")}</h3><div class="raster">${g.map(i => `<div class="karte ${istNeu("inhalte", i.geaendert) ? "ist-neu" : ""}">${neuPille("inhalte", i.geaendert)}
     <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin:0 0 6px">${istAdmin ? "" : `<input type="checkbox" data-haken="i:${esc(i.id)}" ${haken["i:"+i.id]?"checked":""} style="width:auto"> `}<b>${esc(i.titel)}</b></label>
     ${i.beschreibung?`<p class="klein" style="margin:0 0 10px">${esc(i.beschreibung)}</p>`:""}
     <div class="aktionen">${i.url && sicher(i.url) ? `<a class="knopf" style="text-decoration:none" href="${esc(i.url)}" target="_blank" rel="noopener">${{video:"Video ansehen",datei:"Datei öffnen",link:"Öffnen"}[i.art]||"Öffnen"}</a>` : ""}${istAdmin?`<button class="zweit" data-inhalt="${esc(i.id)}">Bearbeiten</button>`:""}</div></div>`).join("")}</div>`).join("") : leer("Noch keine Lerninhalte.","")}`;
@@ -414,7 +468,7 @@ const hinweisListe = () => { if(Array.isArray(katalog.hinweisKarten)) return kat
 V.info = () => { const tz = katalog.teamziel && katalog.teamziel.aktiv ? [{id:"", art:"team", titel:"Unser Teamziel: " + katalog.teamziel.titel, text:teamzielErklaerung(katalog.teamziel)}] : [];
   const l = [...tz, ...hinweisListe().filter(h => istAdmin || h.art !== "admin")];
   return `<div class="kopf"><h2>Hinweise</h2>${istAdmin ? '<button data-hinweis="">Hinweis hinzufügen</button>' : ""}</div>
-  ${l.length ? `<div class="raster">${l.map(h => `<div class="karte hk hk-${esc(h.art)}"><span class="pille ${h.art === "wichtig" ? "rotp" : h.art === "tipp" ? "ok" : h.art === "admin" ? "grau" : "extern"}">${esc(h.art === "team" ? "Teamziel" : HART[h.art]||"Hinweis")}</span><h3>${esc(h.titel)}</h3><p>${esc(h.text)}</p>${istAdmin && h.art === "team" ? `<p style="margin:12px 0 0"><button class="zweit" data-teamziel="1">Teamziel bearbeiten</button></p>` : istAdmin ? `<p style="margin:12px 0 0"><button class="zweit" data-hinweis="${esc(h.id)}">Bearbeiten</button></p>` : ""}</div>`).join("")}</div>` : leer("Noch keine Hinweise.", "")}`; };
+  ${l.length ? `<div class="raster">${l.map(h => `<div class="karte hk hk-${esc(h.art)} ${istNeu("info", h.art === "team" ? (katalog.teamziel||{}).geaendert : h.geaendert) ? "ist-neu" : ""}">${neuPille("info", h.art === "team" ? (katalog.teamziel||{}).geaendert : h.geaendert)}<span class="pille ${h.art === "wichtig" ? "rotp" : h.art === "tipp" ? "ok" : h.art === "admin" ? "grau" : "extern"}">${esc(h.art === "team" ? "Teamziel" : HART[h.art]||"Hinweis")}</span><h3>${esc(h.titel)}</h3><p>${esc(h.text)}</p>${istAdmin && h.art === "team" ? `<p style="margin:12px 0 0"><button class="zweit" data-teamziel="1">Teamziel bearbeiten</button></p>` : istAdmin ? `<p style="margin:12px 0 0"><button class="zweit" data-hinweis="${esc(h.id)}">Bearbeiten</button></p>` : ""}</div>`).join("")}</div>` : leer("Noch keine Hinweise.", "")}`; };
 function bearbeiteHinweis(id){
   const l = hinweisListe(); const h = id ? l.find(x => x.id === id) : {art:"info", titel:"", text:""}; if(!h) return;
   oeffne(`<form id="f"><h2>${id ? "Hinweis bearbeiten" : "Hinweis hinzufügen"}</h2>
@@ -423,7 +477,7 @@ function bearbeiteHinweis(id){
   <label for="fHr">Position (1 = ganz vorn)</label><input type="number" id="fHr" min="1" max="${l.length + (id ? 0 : 1)}" value="${id ? l.indexOf(h) + 1 : l.length + 1}">
   <p class="klein">„Nur für Admin“ sehen die Auszubildenden nicht.</p>${fuss(!!id)}</form>`);
   $("f").onsubmit = async ev => { ev.preventDefault(); const alt = katalog.hinweisKarten;
-    const n = {id:id || neueId(), art:$("fHa").value, titel:$("fHt").value.trim(), text:$("fHx").value.trim()};
+    const n = {geaendert:jetztIso(), id:id || neueId(), art:$("fHa").value, titel:$("fHt").value.trim(), text:$("fHx").value.trim()};
     const rest = l.filter(x => x.id !== id); rest.splice(Math.max(0, Math.min(rest.length, (+$("fHr").value || 1) - 1)), 0, n);
     katalog.hinweisKarten = rest; if(await speichereKatalog()) schliesse(); else katalog.hinweisKarten = alt; };
   loeschKnopf(async () => { const alt = katalog.hinweisKarten; katalog.hinweisKarten = l.filter(x => x.id !== id); if(await speichereKatalog()) return true; katalog.hinweisKarten = alt; return false; });
@@ -554,7 +608,7 @@ function bearbeiteTeamziel(){
   <div class="zwei"><div><label for="fTq">Quote in %</label><input type="number" id="fTq" min="50" max="100" value="${esc(t.quote||90)}"></div><div><label for="fTg">Zusatzinfo (optional)</label><input id="fTg" value="${esc(t.budget||"")}" placeholder="z. B. Vorschläge kommen im Januar"></div></div>
   ${fuss(false)}</form>`);
   $("f").onsubmit = async ev => { ev.preventDefault(); const alt = katalog.teamziel;
-    katalog.teamziel = {aktiv:$("fTa").checked, titel:$("fTt").value.trim(), text:$("fTx").value.trim(), von:$("fTv").value, bis:$("fTb").value, quote:+$("fTq").value || 90, budget:$("fTg").value.trim()};
+    katalog.teamziel = {geaendert:jetztIso(), aktiv:$("fTa").checked, titel:$("fTt").value.trim(), text:$("fTx").value.trim(), von:$("fTv").value, bis:$("fTb").value, quote:+$("fTq").value || 90, budget:$("fTg").value.trim()};
     if(katalog.teamziel.bis < katalog.teamziel.von){ katalog.teamziel = alt; return toast("„Bis“ liegt vor „Von“"); }
     tzCache = null; if(await speichereKatalog()) schliesse(); else katalog.teamziel = alt; };
 }
@@ -681,7 +735,7 @@ function bearbeiteStation(id){
   <label for="fBb">Bezug Ausbildungsberufsbild, eine Position pro Zeile</label><textarea id="fBb">${esc((s.bbp||[]).join("\n"))}</textarea>${fuss(!!id)}</form>`);
   const zeilen = t => t.split("\n").map(x => x.trim()).filter(Boolean);
   $("f").onsubmit = async ev => { ev.preventDefault(); const alt = katalog.stationen;
-    const n = {...s, id:id||neueId(), titel:$("fT").value.trim(), kurz:$("fK").value.trim(), typ:$("fTy").value, status:$("fSt").value, dauer:$("fD").value.trim(), ort:$("fO").value.trim(), ansprech:$("fA").value.trim(), reihe:Number($("fR").value)||50, beschreibung:$("fBe").value.trim(), vorbereitung:$("fVo").value.trim(), lz:zeilen($("fL").value), bbp:zeilen($("fBb").value)};
+    const n = {...s, geaendert:jetztIso(), id:id||neueId(), titel:$("fT").value.trim(), kurz:$("fK").value.trim(), typ:$("fTy").value, status:$("fSt").value, dauer:$("fD").value.trim(), ort:$("fO").value.trim(), ansprech:$("fA").value.trim(), reihe:Number($("fR").value)||50, beschreibung:$("fBe").value.trim(), vorbereitung:$("fVo").value.trim(), lz:zeilen($("fL").value), bbp:zeilen($("fBb").value)};
     katalog.stationen = id ? alt.map(x => x.id === id ? n : x) : [...alt, n];
     if(await speichereKatalog()) schliesse(); else katalog.stationen = alt; };
   loeschKnopf(async () => { if(plaene.some(p => (p.einsaetze||[]).some(e => e.stationId === id))){ toast("Station ist noch in Plänen eingetragen"); return false; }
@@ -698,7 +752,7 @@ function bearbeiteInhalt(id){
   <label for="fBe">Kurzbeschreibung / Arbeitsauftrag</label><textarea id="fBe">${esc(i.beschreibung||"")}</textarea>${fuss(!!id)}</form>`);
   $("f").onsubmit = async ev => { ev.preventDefault(); let u = $("fU").value.trim();
     if(!/^https:\/\//.test(u)){ if(!/^[\w\-.]+$/.test(u.replace(/^inhalte\//,""))) return toast("Bitte https://-Adresse oder einfachen Dateinamen angeben"); u = "inhalte/" + u.replace(/^inhalte\//,""); }
-    const alt = katalog.inhalte || []; const n = {...i, id:id||neueId(), titel:$("fT").value.trim(), stationId:$("fS").value, art:$("fA").value, url:u, beschreibung:$("fBe").value.trim()};
+    const alt = katalog.inhalte || []; const n = {...i, geaendert:jetztIso(), id:id||neueId(), titel:$("fT").value.trim(), stationId:$("fS").value, art:$("fA").value, url:u, beschreibung:$("fBe").value.trim()};
     katalog.inhalte = id ? alt.map(x => x.id === id ? n : x) : [...alt, n];
     if(await speichereKatalog()) schliesse(); else katalog.inhalte = alt; };
   loeschKnopf(async () => { const alt = katalog.inhalte; katalog.inhalte = alt.filter(x => x.id !== id); if(await speichereKatalog()) return true; katalog.inhalte = alt; return false; });
