@@ -193,9 +193,10 @@ export async function baueBericht(katalog: Katalog, plaene: Plan[], stichtag: st
     if (platz(zh, titelUebersicht)) tabKopf();
     if (i % 2) page.drawRectangle({ x: R, y: y - zh, width: INNEN, height: zh, color: C.hell });
     zeichne(kuerze(p.name || p.owner, fb, 9.5, sp[0].b - 12), R + 8, y - 16, { font: fb, g: 9.5 });
-    if (p.status && p.status !== "regulaer") {
-      const mb = machbar(p);
-      const t = ASTATUS[p.status] + (zielEnde(p) ? " · " + fd(zielEnde(p)!) : "") + (mb && p.status !== "beendigung" && mb.ampel !== "gruen" ? (mb.ampel === "rot" ? " · nicht machbar" : " · knapp") : "");
+    const mb0 = machbar(p);
+    if ((p.status && p.status !== "regulaer") || (mb0 && mb0.ampel !== "gruen")) {
+      const mb = mb0;
+      const t = ASTATUS[p.status || "regulaer"] + (zielEnde(p) ? " · " + fd(zielEnde(p)!) : "") + (mb && p.status !== "beendigung" && mb.ampel !== "gruen" ? (mb.ampel === "rot" ? " · nicht machbar" : " · knapp") : "");
       zeichne(kuerze(t, fb, 7.5, sp[0].b - 12), R + 8, y - 28, { font: fb, g: 7.5, farbe: p.status === "beendigung" || mb?.ampel === "rot" ? C.rot : C.gelb });
     } else zeichne(kuerze([p.beruf, p.jahr ? p.jahr + ". Jahr" : ""].filter(Boolean).join(" · "), f, 7.5, sp[0].b - 12), R + 8, y - 28, { g: 7.5, farbe: C.grau });
     const a = aktuell(p);
